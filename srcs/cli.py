@@ -20,13 +20,14 @@ def parser():
     listing.add_argument("--main", action="store_true", help="only the 16 models in Table 3")
     for name, help_text in {
         "config": "print effective JSON settings",
-        "download": "fetch or verify the released CSI 300 files",
+        "download": "fetch or verify the released CSI 300 or CSI 500 files",
         "check": "validate the three market splits",
         "tune": "compare optimizer settings on validation data only",
         "train": "fit and save the best checkpoint",
         "evaluate": "score the held-out split",
         "backtest": "simulate trades from saved scores",
         "optimize": "compare CVXPY and equal-weight 50/50 portfolios",
+        "architecture": "illustrate one real TransAlpha forward pass",
         "plot": "compare saved predictions across models",
         "report": "combine evaluation and backtest metrics into a table",
         "ablations": "fit TransAlpha and remove CSD, TAG and Smart Pooling in turn",
@@ -49,7 +50,7 @@ def parser():
                 p.add_argument("--seeds", type=int, nargs="+")
             else:
                 p.add_argument("--seed", type=int, help="experiment seed and output selector")
-            if name not in ("plot", "report", "ablations", "study", "summary"):
+            if name not in ("plot", "report", "ablations", "study", "summary", "architecture"):
                 p.add_argument("--model", choices=MODELS)
         if name in (*TRAINING, "evaluate"):
             p.add_argument("--device", help="auto, cpu, cuda or cuda:N")
@@ -104,6 +105,8 @@ def parser():
             )
             p.add_argument("--risk-free", type=float)
             p.add_argument("--annual-days", type=int)
+        if name == "report":
+            p.add_argument("--strategy", choices=("equal", "optimized"), default="equal")
         if name in ("plot", "report"):
             p.add_argument("--models", choices=MODELS, nargs="+", required=True)
     return root
@@ -224,7 +227,11 @@ def dispatch(args):
     elif command == "report":
         from .report import report
 
-        report(run, args.models)
+        report(run, args.models, args.strategy)
+    elif command == "architecture":
+        from .architecture import architecture
+
+        architecture(Run(run.root, run.market, "transalpha", run.seed), data)
     elif command == "plot":
         from .plot import plot
 

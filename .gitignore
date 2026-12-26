@@ -216,8 +216,9 @@ cython_debug/
 !/plots/.gitkeep
 !/plots/readme/
 /plots/readme/*
-!/plots/readme/results.png
-!/plots/readme/pnl.png
-!/plots/readme/heatmap.png
-!/plots/readme/dendrogram.png
+!/plots/readme/architecture*.png
+!/plots/readme/csi300/
+!/plots/readme/csi500/
+/plots/readme/csi*/*
+!/plots/readme/csi*/*.png
 !/checkpoints/.gitkeep

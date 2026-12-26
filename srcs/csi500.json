@@ -1,0 +1,64 @@
+{
+  "tag": "v0.5.0",
+  "url": "https://github.com/xybarnett/TransAlpha/releases/download/v0.5.0",
+  "files": {
+    "csi500_20210104_20230928_train.h5": {
+      "size": 8455682512,
+      "sha256": "2577d1411b184f12c95abd748a8ec13a2532ecd042e8ec77346ee8c9ab348218",
+      "parts": [
+        {
+          "name": "csi500_20210104_20230928_train.h5.part01",
+          "size": 1879048192,
+          "sha256": "e34d4711931c4b6e798fff19ce3bd99748ced3a14ae7a34490b313af22e1d4b5"
+        },
+        {
+          "name": "csi500_20210104_20230928_train.h5.part02",
+          "size": 1879048192,
+          "sha256": "25af6e098a72d863d0d5ce91605e82e96582eafa4cc5f807f549d5a5c96c496e"
+        },
+        {
+          "name": "csi500_20210104_20230928_train.h5.part03",
+          "size": 1879048192,
+          "sha256": "ef26bac3b34b2ad32835a7f9ff50c6a48492530f6d9d751c3d627d32b67dbba3"
+        },
+        {
+          "name": "csi500_20210104_20230928_train.h5.part04",
+          "size": 1879048192,
+          "sha256": "6596755f31d15fe9a0e5f315d767d14582231bed388cd7e085d77ad759d6ecb6"
+        },
+        {
+          "name": "csi500_20210104_20230928_train.h5.part05",
+          "size": 939489744,
+          "sha256": "6d7c47083ef3a9289f4928605fb8a449681aef97a40c387cb95513d7b93c9ef7"
+        }
+      ]
+    },
+    "csi500_20231009_20231229_val.h5": {
+      "size": 792573976,
+      "sha256": "461ba5dcf94cd996d19e3b1ca291bb89f7acf4da9af6af64e15b3204a2dcbfcf",
+      "parts": [
+        {
+          "name": "csi500_20231009_20231229_val.h5",
+          "size": 792573976,
+          "sha256": "461ba5dcf94cd996d19e3b1ca291bb89f7acf4da9af6af64e15b3204a2dcbfcf"
+        }
+      ]
+    },
+    "csi500_20240102_20241231_test.h5": {
+      "size": 3195544240,
+      "sha256": "4d7440cc44e86ed54fb8106f464d4d5b13b68105b3c07d6c32882079f09c81c6",
+      "parts": [
+        {
+          "name": "csi500_20240102_20241231_test.h5.part01",
+          "size": 1879048192,
+          "sha256": "0b8ed07de11d0b4fd293e935b826cfdb224c0f86e569b2ef9318d83d7587d052"
+        },
+        {
+          "name": "csi500_20240102_20241231_test.h5.part02",
+          "size": 1316496048,
+          "sha256": "8fd6476eec77d35920aee9861320f12ec2a43c6d3001018d3b6d1c0c7bea7f5e"
+        }
+      ]
+    }
+  }
+}

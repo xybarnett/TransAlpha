@@ -9,8 +9,11 @@ import pandas as pd
 
 from .config import reserve, write_json
 from .models import VARIANTS
-from .plot import comparison, draw_correlations, draw_pnl, result_table
+from .plot import comparison, draw_correlations
+from .pnl import draw_pnl
 from .report import FORECAST, PORTFOLIO, read_record, results
+from .style import STRATEGIES
+from .tables import result_table
 
 
 def _path(run, strategy, times):
@@ -126,19 +129,24 @@ def summary(run, models, seeds):
     main = [m for m in models if m not in VARIANTS[1:]] or models
     indices = [models.index(name) for name in main]
     matrix = matrix[np.ix_(indices, indices)]
-    baseline = rows[rows.strategy == "equal"]
-    table = _stats(baseline, "model", (*FORECAST, *PORTFOLIO)).loc[main]
     portfolios = _stats(rows, ["model", "strategy"], (*PORTFOLIO, "cumulative_pnl"))
     tables.mkdir()
     plots.mkdir()
     write_json(tables / "settings.json", info)
-    table.to_csv(tables / "results.csv")
     portfolios.to_csv(tables / "portfolios.csv")
     rows.to_csv(tables / "per_seed.csv", index=False)
     daily.to_csv(tables / "daily_pnl.csv.gz", index=False)
-    if "transalpha" in models and set(VARIANTS[1:]).intersection(models):
-        _ablations(baseline).to_csv(tables / "ablations.csv")
-    result_table(table, info, plots / "results.png")
+    for strategy in STRATEGIES:
+        subset = rows[rows.strategy == strategy]
+        table = _stats(subset, "model", (*FORECAST, *PORTFOLIO)).loc[main]
+        stem = "results" if strategy == "equal" else "results_optimized"
+        table.to_csv(tables / f"{stem}.csv")
+        result_table(table, info, plots / f"{stem}.png", strategy=strategy)
+        if "transalpha" in models and set(VARIANTS[1:]).intersection(models):
+            ablations = _ablations(subset)
+            name = "ablations" if strategy == "equal" else "ablations_optimized"
+            ablations.to_csv(tables / f"{name}.csv")
+            result_table(ablations, info, plots / f"{name}.png", strategy=strategy, ablation=True)
     if len(main) > 1:
         pd.DataFrame(matrix, index=main, columns=main).to_csv(tables / "correlations.csv")
         draw_correlations(matrix, main, run.market, plots / "heatmap.pdf", plots / "dendrogram.pdf")

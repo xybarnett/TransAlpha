@@ -18,7 +18,7 @@ def read_record(run, filename):
     return record
 
 
-def results(runs, *, portfolio=True):
+def results(runs, *, portfolio=True, strategy="equal"):
     """Refuse comparisons across different test coverage or portfolio settings."""
     reference = None
     data = {}
@@ -38,7 +38,10 @@ def results(runs, *, portfolio=True):
         coverage = keys
         row = {k: evaluation[k] for k in ("epoch", *FORECAST)}
         if portfolio:
-            simulation = read_record(run, "backtest.json")
+            name = "optimized.json" if strategy == "optimized" else "backtest.json"
+            simulation = read_record(run, name)
+            if strategy == "optimized":
+                signature["optimization"] = simulation["optimization"]
             if simulation.get("epoch", evaluation["epoch"]) != evaluation["epoch"]:
                 raise ValueError(f"Different checkpoint epochs for {run.model}")
             for key in ("horizon_bars", "cost_bps", "annual_days", "risk_free"):
@@ -56,14 +59,16 @@ def results(runs, *, portfolio=True):
     return frame, reference
 
 
-def report(run, names):
-    from .plot import result_table
+def report(run, names, strategy="equal"):
+    from .style import output_paths
+    from .tables import result_table
 
-    frame, settings = results([replace(run, model=name) for name in names])
-    csv = run.tables / "results.csv"
-    image = run.plots / "results.png"
-    reserve(csv, image)
-    result_table(frame, settings, image)
+    frame, settings = results([replace(run, model=name) for name in names], strategy=strategy)
+    stem = "results" if strategy == "equal" else "results_optimized"
+    csv = run.tables / f"{stem}.csv"
+    image = run.plots / f"{stem}.png"
+    reserve(csv, *output_paths(image))
+    result_table(frame, settings, image, strategy=strategy)
     frame.to_csv(csv)
     print(frame.round(5).to_string())
     print(f"Saved {csv} and {image}")

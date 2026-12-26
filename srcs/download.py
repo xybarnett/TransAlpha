@@ -1,4 +1,4 @@
-"""Explicit downloads of the preprocessed CSI 300 files attached to the code release."""
+"""Explicit downloads of the preprocessed CSI files attached to the code release."""
 
 import hashlib
 import json
@@ -9,7 +9,7 @@ from importlib.resources import files
 from urllib.request import Request, urlopen
 
 BLOCK = 2**20
-MANIFESTS = {"csi300": "csi300.json"}
+MANIFESTS = {"csi300": "csi300.json", "csi500": "csi500.json"}
 
 
 def verify(path, record):
@@ -91,7 +91,9 @@ def restore(path, url, record):
 
 def download(directory, market, split=None, verify_only=False):
     if market not in MANIFESTS:
-        raise ValueError("Only CSI 300 is distributed. Other markets require local splits.")
+        raise ValueError(
+            "Only CSI 300 and CSI 500 are distributed. Other markets require local splits."
+        )
     spec = files("transalpha").joinpath(MANIFESTS[market])
     manifest = json.loads(spec.read_text(encoding="utf8"))
     for name, record in manifest["files"].items():

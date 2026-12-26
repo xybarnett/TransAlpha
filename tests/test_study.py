@@ -129,7 +129,38 @@ def test_multi_seed_study(market, tmp_path):
         (daily.model == run.model) & (daily.seed == run.seed) & (daily.strategy == "optimized")
     ]
     assert curve.cumulative_pnl.iloc[-1] == pytest.approx((1 + ledger.net).prod() - 1)
-    assert (plots / "pnl.png").is_file() and (plots / "pnl/transalpha.pdf").is_file()
+    assert (plots / "pnl/transalpha.pdf").is_file()
+    for name in (
+        "results",
+        "results_optimized",
+        "ablations",
+        "ablations_optimized",
+        "pnl_equal",
+        "pnl_optimized",
+        "heatmap",
+        "dendrogram",
+    ):
+        for suffix in (".png", "-dark.png", ".pdf"):
+            assert (plots / (name + suffix)).stat().st_size > 0
+    optimized = pd.read_csv(tables / "results_optimized.csv", index_col="model")
+    np.testing.assert_allclose(optimized.rank_ic, table.rank_ic)
+    subset = rows[(rows.model == "transalpha") & (rows.strategy == "optimized")]
+    assert optimized.loc["transalpha", "turnover"] == pytest.approx(subset.turnover.mean())
+    from transalpha.pnl import mean_paths
+    from transalpha.tables import ranks
+
+    standings = ranks(table)
+    assert standings.rank_ic.idxmin() == table.rank_ic.idxmax()
+    assert standings.max_drawdown.idxmin() == table.max_drawdown.idxmin()
+    assert standings.turnover.idxmin() == table.turnover.idxmin()
+    for strategy in ("equal", "optimized"):
+        paths = mean_paths(daily, models, strategy)
+        assert paths.shape == (2, 3)
+        for model in models:
+            final = rows[(rows.model == model) & (rows.strategy == strategy)].cumulative_pnl
+            assert paths.iloc[-1][model] == pytest.approx(final.mean())
+    main(["report", "--models", *models, "--out", str(tmp_path), "--strategy", "optimized"])
+    assert (run.plots / "results_optimized.png").is_file()
     for model in models:
         for seed in seeds:
             source = Run(tmp_path, "csi300", model, seed)
@@ -145,3 +176,21 @@ def test_multi_seed_study(market, tmp_path):
     last.write_text(json.dumps(record))
     with pytest.raises(ValueError, match="settings"):
         collect(run, models, seeds)
+
+
+def test_architecture_trace(market, tmp_path):
+    pytest.importorskip("matplotlib")
+    from transalpha.architecture import forward_example
+
+    flags = ["--out", str(tmp_path), "--data", str(market)]
+    main(["run", *flags, "--device", "cpu", "--epochs", "1", "--purge-bars", "2"])
+    run = Run(tmp_path, "csi300", "transalpha", 42)
+    sample = forward_example(run, market)
+    assert sample["weights"].sum() == pytest.approx(1)
+    with h5py.File(run.predictions) as scores:
+        assert sample["ticker"] == scores["ticker"].asstr()[scores["symbol"][0]]
+        assert sample["time"] == scores["time"].asstr()[0]
+        assert sample["score"] == pytest.approx(scores["prediction"][0])
+    main(["architecture", *flags])
+    for suffix in (".png", "-dark.png", ".pdf"):
+        assert (run.plots / ("architecture" + suffix)).stat().st_size > 0

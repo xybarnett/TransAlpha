@@ -11,22 +11,23 @@ from transalpha.cli import main
 from transalpha.data import split_file
 
 
-def test_release_scope(tmp_path, monkeypatch):
+@pytest.mark.parametrize("market", ["csi300", "csi500"])
+def test_release_scope(tmp_path, monkeypatch, market):
     def offline(*args, **kwargs):
         pytest.fail("Unexpected network access")
 
     monkeypatch.setattr(download, "urlopen", offline)
-    manifest = json.loads(files("transalpha").joinpath("csi300.json").read_text())
+    manifest = json.loads(files("transalpha").joinpath(market + ".json").read_text())
     assert len(manifest["files"]) == 3
     assert {name.split("_")[-1] for name in manifest["files"]} == {"train.h5", "val.h5", "test.h5"}
     for name, record in manifest["files"].items():
-        assert name.startswith("csi300_")
+        assert name.startswith(market + "_")
         assert sum(p["size"] for p in record["parts"]) == record["size"]
         assert all(0 < p["size"] < 2**31 for p in record["parts"])
     with pytest.raises(SystemExit):
-        main(["download", "--market", "csi500", "--data", str(tmp_path)])
+        main(["download", "--market", "csi1000", "--data", str(tmp_path)])
     with pytest.raises(SystemExit):
-        main(["download", "--verify-only", "--data", str(tmp_path)])
+        main(["download", "--market", market, "--verify-only", "--data", str(tmp_path)])
     assert not list(tmp_path.iterdir())
 
 
