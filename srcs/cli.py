@@ -8,15 +8,16 @@ import torch
 
 from .config import Run, settings
 from .data import Panel, check_order, split_file
-from .models import MODELS
+from .models import BASELINES, MODELS
 
-TRAINING = ("train", "tune", "run")
+TRAINING = ("train", "tune", "run", "ablations")
 
 
 def parser():
     root = argparse.ArgumentParser(prog="transalpha", description=__doc__)
     commands = root.add_subparsers(dest="command", required=True)
-    commands.add_parser("models", help="list supported models")
+    listing = commands.add_parser("models", help="list supported models")
+    listing.add_argument("--main", action="store_true", help="only the 16 models in Table 3")
     for name, help_text in {
         "config": "print effective JSON settings",
         "download": "fetch or verify the released CSI 300 files",
@@ -26,12 +27,14 @@ def parser():
         "evaluate": "score the held-out split",
         "backtest": "simulate trades from saved scores",
         "plot": "compare saved predictions across models",
+        "report": "combine evaluation and backtest metrics into a table",
+        "ablations": "fit TransAlpha and remove CSD, TAG and Smart Pooling in turn",
         "run": "train and evaluate in sequence",
     }.items():
         p = commands.add_parser(name, help=help_text, argument_default=argparse.SUPPRESS)
         p.add_argument("--config", type=Path, help="partial JSON override")
         p.add_argument("--market", "--profile", help="market segment, e.g. csi300")
-        if name != "plot":
+        if name not in ("plot", "report"):
             p.add_argument("--data", help="root containing processed/")
         if name == "download":
             p.add_argument("--split", choices=["train", "val", "test"], help="default: all three")
@@ -39,7 +42,7 @@ def parser():
         if name not in ("config", "download", "check"):
             p.add_argument("--out", help="root for all stage outputs")
             p.add_argument("--seed", type=int, help="experiment seed and output selector")
-            if name != "plot":
+            if name not in ("plot", "report", "ablations"):
                 p.add_argument("--model", choices=MODELS)
         if name in (*TRAINING, "evaluate"):
             p.add_argument("--device", help="auto, cpu, cuda or cuda:N")
@@ -64,19 +67,25 @@ def parser():
                 p.add_argument("--weight-decay", type=float)
                 group = p.add_mutually_exclusive_group()
                 group.add_argument("--lr", type=float)
-                group.add_argument("--use-tuned", action="store_true")
+                if name != "ablations":
+                    group.add_argument("--use-tuned", action="store_true")
         if name == "evaluate":
             p.add_argument("--checkpoint", type=Path, help="override automatic best.pt lookup")
-        if name == "backtest":
+        if name in ("backtest", "ablations"):
             horizons = p.add_mutually_exclusive_group()
             horizons.add_argument("--horizon-bars", type=int, help="verified fixed return horizon")
             horizons.add_argument(
                 "--one-bar-returns", dest="horizon_bars", action="store_const", const=1
             )
             p.add_argument("--cost-bps", type=float)
+            p.add_argument(
+                "--cost-mode",
+                choices=("traded", "closed"),
+                help="charge fees on all trades or only on exits",
+            )
             p.add_argument("--risk-free", type=float)
             p.add_argument("--annual-days", type=int)
-        if name == "plot":
+        if name in ("plot", "report"):
             p.add_argument("--models", choices=MODELS, nargs="+", required=True)
     return root
 
@@ -96,6 +105,8 @@ def resolve(args):
         raise ValueError("Unknown model or market. Inspect transalpha config.")
     if exp["threads"] < 1 or not 0 <= exp["seed"] < 2**32:
         raise ValueError("Use positive threads and an unsigned 32-bit seed")
+    if cfg["backtest"]["cost_mode"] not in ("traded", "closed"):
+        raise ValueError("Select traded or closed as the cost mode")
     opts = cfg["training"]
     if (
         min(opts["epochs"], opts["patience"], opts["chunk_size"]) < 1
@@ -124,7 +135,8 @@ def check(directory, dataset):
 def dispatch(args):
     command = args.command
     if command == "models":
-        print("\n".join(MODELS))
+        names = (*BASELINES, "transalpha") if args.main else MODELS
+        print("\n".join(names))
         return
     cfg, explicit = resolve(args)
     exp = cfg["experiment"]
@@ -169,6 +181,16 @@ def dispatch(args):
         from .backtest import backtest
 
         backtest(run, cfg, data)
+    elif command == "ablations":
+        from .ablations import ablations
+
+        ablations(
+            run, cfg, data, lr=getattr(args, "lr", None), decay=getattr(args, "weight_decay", None)
+        )
+    elif command == "report":
+        from .report import report
+
+        report(run, args.models)
     elif command == "plot":
         from .plot import plot
 

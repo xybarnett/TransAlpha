@@ -60,6 +60,7 @@
   },
   "backtest": {
     "cost_bps": 0.0,
+    "cost_mode": "traded",
     "annual_days": 242,
     "risk_free": 0.02,
     "horizon_bars": null

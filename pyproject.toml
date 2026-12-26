@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "transalpha"
-version = "0.2.0"
+version = "0.3.0"
 description = "Cross-sectional intraday forecasting experiments for TransAlpha (IJCAI 2026)"
 authors = [{name = "Xiao Yang"}]
 license = "MIT"
@@ -29,6 +29,9 @@ package-dir = {transalpha = "srcs", "transalpha.models" = "models"}
 
 [tool.setuptools.package-data]
 transalpha = ["defaults.json", "csi300.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 100

@@ -12,12 +12,14 @@ import torch
 from historical_metrics import measure
 from transalpha.config import DEFAULTS, configure, data_root
 from transalpha.data import features, split_file
-from transalpha.models import MODELS, VARIANTS, build
+from transalpha.models import BASELINES, PAPER_VARIANTS, build
 from transalpha.models.itransformer import FeatureMixing
 from transalpha_no_csd import TransAlpha_No_CSD
 from transalpha_no_temporal import AdaptiveCSD, TransAlpha_No_TAG
 
 PROFILES = DEFAULTS["markets"]
+VARIANTS = PAPER_VARIANTS
+MODELS = (*VARIANTS, *BASELINES)
 scalar = import_module(
     "numpy._core.multiarray" if hasattr(np, "_core") else "numpy.core.multiarray"
 ).scalar

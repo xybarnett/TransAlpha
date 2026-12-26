@@ -11,7 +11,7 @@ from .data import Panel, split_file
 from .metrics import ratio
 
 
-def returns(panel, scores, horizon, cost_bps):
+def returns(panel, scores, horizon, cost_bps, cost_mode):
     """Rebalance one cross section at a time. Missing names have zero weight."""
     if not np.array_equal(panel.labels, scores["time"].asstr()[:]) or not np.array_equal(
         panel.symbols, scores["ticker"].asstr()[:]
@@ -41,12 +41,19 @@ def returns(panel, scores, horizon, cost_bps):
             positions[ids[low]] = -0.5 / low.sum()
         gross = positions[ids] @ realized
         traded = np.abs(positions - previous).sum()
-        records.append([panel.labels[i], gross, realized.mean(), traded])
+        # A reversal closes the old side and opens the new side. Count only
+        # the former for liquidation fees, including names that disappear.
+        closed = (traded + np.abs(previous).sum() - np.abs(positions).sum()) / 2
+        records.append([panel.labels[i], gross, realized.mean(), traded, closed])
         previous = positions
-    records[-1][-1] += np.abs(previous).sum()
-    df = pd.DataFrame(records, columns=["time", "gross", "benchmark", "traded"]).set_index("time")
+    liquidation = np.abs(previous).sum()
+    records[-1][-2] += liquidation
+    records[-1][-1] += liquidation
+    df = pd.DataFrame(
+        records, columns=["time", "gross", "benchmark", "traded", "closed"]
+    ).set_index("time")
     df["turnover"] = df.traded / 2
-    df["net"] = df.gross - df.traded * cost_bps / 10000
+    df["net"] = df.gross - df[cost_mode] * cost_bps / 10000
     return df
 
 
@@ -66,8 +73,7 @@ def summarize(pnl, annual_days, risk_free):
     )
 
 
-def backtest(run, cfg, data):
-    options = cfg["backtest"]
+def validate_options(options, dataset):
     horizon = options["horizon_bars"]
     cost = options["cost_bps"]
     annual = options["annual_days"]
@@ -76,6 +82,12 @@ def backtest(run, cfg, data):
         raise ValueError("Confirm a fixed forward return horizon with --horizon-bars N")
     if not np.isfinite([cost, annual, rf]).all() or cost < 0 or annual < 1 or rf <= -1:
         raise ValueError("Invalid transaction cost, annualization or risk-free rate")
+    if len(dataset["slots"]) % horizon:
+        raise ValueError("Use a fixed horizon dividing the number of bars per day")
+
+
+def backtest(run, cfg, data):
+    options = cfg["backtest"]
     dest = run.metrics / "backtest.json"
     intervals = run.metrics / "portfolio.csv.gz"
     reserve(dest, intervals)
@@ -83,12 +95,19 @@ def backtest(run, cfg, data):
         if any(scores.attrs[k] != v for k, v in run.identity.items()):
             raise ValueError("Prediction identity differs from requested run")
         dataset = json.loads(scores.attrs["dataset"])
-        if len(dataset["slots"]) % horizon:
-            raise ValueError("Use a fixed horizon dividing the number of bars per day")
+        validate_options(options, dataset)
         test = split_file(run.inputs(data), "test")
+        epoch = int(scores.attrs["epoch"])
         with Panel(test, dataset=dataset) as panel:
-            pnl = returns(panel, scores, horizon, cost)
-    report = {**run.identity, **options, **summarize(pnl, annual, rf)}
+            pnl = returns(
+                panel, scores, options["horizon_bars"], options["cost_bps"], options["cost_mode"]
+            )
+    report = {
+        **run.identity,
+        "epoch": epoch,
+        **options,
+        **summarize(pnl, options["annual_days"], options["risk_free"]),
+    }
     pnl.to_csv(intervals)
     write_json(dest, report)
     print(json.dumps(report, indent=2))

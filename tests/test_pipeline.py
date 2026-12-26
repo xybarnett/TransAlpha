@@ -176,4 +176,5 @@ def test_plot(market, tmp_path):
     matrix = pd.read_csv(tmp_path / "metrics/csi300/seed-42/correlations.csv", index_col=0)
     np.testing.assert_allclose(matrix, np.corrcoef(values))
     for name in ("heatmap", "dendrogram"):
-        assert (run.plots / f"{name}.pdf").stat().st_size > 0
+        for suffix in ("png", "pdf"):
+            assert (run.plots / f"{name}.{suffix}").stat().st_size > 0

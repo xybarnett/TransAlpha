@@ -7,9 +7,13 @@ from transalpha.train import chunks, loss
 
 
 def test_registry_and_ablations():
-    assert len(set(MODELS)) == 18
+    assert len(set(MODELS)) == 19
     net = build("transalpha", 400)
-    for name, prefix in zip(VARIANTS[1:], ["csd.", "temporal_gate."]):
+    assert (
+        build("transalpha_no_pooling", 400).output_head[0].in_features * 2
+        == net.output_head[0].in_features
+    )
+    for name, prefix in zip(VARIANTS[1:3], ["csd.", "temporal_gate."]):
         ablation = build(name, 400)
         expected = {k: v for k, v in net.state_dict().items() if not k.startswith(prefix)}
         ablation.load_state_dict(expected)

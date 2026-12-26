@@ -40,16 +40,21 @@ class TemporalAttentionGating(nn.Module):
 class TransAlpha(nn.Module):
     """Forward input is (stocks, history, features). Only the requested block is disabled."""
 
-    def __init__(self, features, width, dropout, *, csd=True, tag=True, denoising=None):
+    def __init__(
+        self, features, width, dropout, *, csd=True, tag=True, denoising=None, smart_pooling=True
+    ):
         super().__init__()
         options = denoising or DEFAULTS["denoising"]
         self.csd = AdaptiveCSD(features, **options) if csd else nn.Identity()
         self.input_proj = nn.Sequential(
             nn.Linear(features, width), nn.LayerNorm(width), nn.ReLU(), nn.Dropout(dropout)
         )
-        self.temporal_gate = TemporalAttentionGating(width) if tag else nn.Identity()
+        # Initialize the scorer even when bypassed to keep the shared head's seed aligned.
+        scorer = TemporalAttentionGating(width)
+        self.temporal_gate = scorer if tag else nn.Identity()
+        self.smart_pooling = smart_pooling
         self.output_head = nn.Sequential(
-            nn.Linear(2 * width, width // 2),
+            nn.Linear(2 * width if smart_pooling else width, width // 2),
             nn.LayerNorm(width // 2),
             nn.ReLU(),
             nn.Dropout(dropout),
@@ -58,4 +63,8 @@ class TransAlpha(nn.Module):
 
     def forward(self, x):
         gated = self.temporal_gate(self.input_proj(self.csd(x)))
-        return self.output_head(torch.cat((gated[:, -1], gated.max(1).values), dim=-1))
+        if self.smart_pooling:
+            pooled = torch.cat((gated[:, -1], gated.max(1).values), dim=-1)
+        else:
+            pooled = gated.mean(dim=1)
+        return self.output_head(pooled)

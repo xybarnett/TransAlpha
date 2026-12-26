@@ -213,4 +213,9 @@ cython_debug/
 !/metrics/.gitkeep
 !/predictions/.gitkeep
 !/plots/.gitkeep
+!/plots/readme/
+/plots/readme/*
+!/plots/readme/results.png
+!/plots/readme/heatmap.png
+!/plots/readme/dendrogram.png
 !/checkpoints/.gitkeep

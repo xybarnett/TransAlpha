@@ -11,37 +11,16 @@ Xiao Yang · Carleton University · IJCAI 2026 Main Track
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.6%2B-C1472C?style=for-the-badge&logo=pytorch&logoColor=white)](https://pytorch.org/get-started/locally/)
 [![MIT](https://img.shields.io/badge/License-MIT-117865?style=for-the-badge)](LICENSE)
 
-[Quick start](#quick-start) · [CSI 300 download](https://github.com/xybarnett/TransAlpha/releases/tag/v0.2.0) · [Data](#data) · [Experiments](#experiments) · [Models](#models) · [Evaluation](#evaluation) · [Historical replay](legacy/README.md) · [Citation](#citation)
+[Quick start](#quick-start) · [Data](#data) · [Tuning](#tuning) · [Training](#training) · [Evaluation](#evaluation) · [Ablations](#ablations) · [Visualization](#visualization) · [Citation](#citation)
 
 </div>
 
-TransAlpha ranks stocks at each 15-minute decision time. It separates market-wide factor movements from stock-specific signals, learns which observations in each stock’s history matter, and combines the last and strongest gated features into one forecast.
-
-```mermaid
-flowchart LR
-    X["16 bars<br/>per stock"] --> C["Cross-sectional<br/>denoising"]
-    C --> G["Projection and<br/>temporal gating"]
-    G --> P["Last and max<br/>pooling"]
-    P --> R["Score each<br/>stock"]
-    classDef navy fill:#193553,stroke:#193553,color:#ffffff
-    classDef blue fill:#def0fa,stroke:#4586a6,color:#112f48
-    classDef jade fill:#dcf6ed,stroke:#1b8d75,color:#104c42
-    class X,R navy
-    class C,G blue
-    class P jade
-```
-
-> [!IMPORTANT]
-> **Use the installed package for new experiments.** The revised pipeline constructs ticker histories, keeps each batch within a timestamp and uses the same portfolio rules for every model. These changes affect the scores. The [isolated replay guide](legacy/README.md) explains the original evaluation and its limitations.
->
-> The [v0.2.0 release](https://github.com/xybarnett/TransAlpha/releases/tag/v0.2.0) includes the preprocessed CSI 300 training, validation and test splits. Download them separately after installation. All other markets require your own compatible preprocessed files. Checkpoints, predictions and results stay local.
+TransAlpha ranks stocks every 15 minutes using 400 alpha factors. Each forecast combines the stock’s latest observations with information from other stocks at the same timestamp.
 
 <a id="quick-start"></a>
-## 🚀 Quick start
+## 1 · 🚀 Quick start
 
-### 1 · Install on Linux
-
-Use Python 3.10 or newer. The commands below install from the repository in a [virtual environment](https://packaging.python.org/en/latest/tutorials/installing-packages/).
+Run the examples in Bash with Python 3.10 or newer. Clone the current branch for the reporting and ablation commands. For NVIDIA GPUs, select the appropriate build from the [PyTorch installer](https://pytorch.org/get-started/locally/) in place of the CPU installation line.
 
 ```bash
 git clone https://github.com/xybarnett/TransAlpha.git
@@ -51,227 +30,199 @@ source .venv/bin/activate
 python -m pip install --upgrade pip
 python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
 python -m pip install ".[plots]"
-```
 
-For NVIDIA GPUs, replace the CPU torch command with the appropriate command from the [PyTorch installer](https://pytorch.org/get-started/locally/). For a minimal installation without plotting, use `python -m pip install .` in the checkout, or install directly with `python -m pip install git+https://github.com/xybarnett/TransAlpha.git`.
-
-### 2 · Download and check CSI 300
-
-The download is **7.03 GiB**. Skip the download if you already have the three splits. The source ZIP and pip installation contain only code and supporting files. Only the explicit download command accesses the release. Training and evaluation work offline.
-
-Run from the checkout with the layout below. For a dataset on another volume, set `TRANSALPHA_DATA` to the directory containing `processed/`. Individual commands can override it with `--data /path/to/data`.
-
-```bash
-transalpha models
 transalpha download --market csi300
 transalpha check --market csi300
 ```
 
-The downloader streams the three training parts into one file and verifies SHA-256 hashes for each part and each complete split. If interrupted, rerun the same command to resume. Existing files are checked and never replaced. Use `transalpha download --verify-only` for an offline integrity check or `--split test` to fetch just the test split.
+The [CSI 300 release](https://github.com/xybarnett/TransAlpha/releases/tag/v0.2.0) is **7.03 GiB**. The [downloader](srcs/download.py) joins the three training parts, checks SHA-256 hashes and resumes interrupted transfers. If the files are already present, `transalpha download --verify-only` checks them offline. To use another disk, set `TRANSALPHA_DATA` to the parent of `processed/`.
 
-The check reads all three splits. It validates their timestamp order, dimensions and ticker histories, then reports eligible timestamps before the split buffer. If you only want to inspect the available commands, use `transalpha --help` without a dataset.
-
-### 3 · Train and evaluate one epoch
-
-```bash
-transalpha run --market csi300 --model transalpha --epochs 1 --seed 42 --device auto
-```
-
-This reads the full training and validation splits, saves the best checkpoint and evaluates it once on the test split. For new runs, change the seed or use a separate root with `--out runs/second`. Stages refuse to overwrite their own files.
-
-| Directory | Contents for the example |
+| Location | Purpose |
 | --- | --- |
-| `checkpoints/csi300/transalpha/seed-42/` | Best validation checkpoint, `best.pt` |
-| `metrics/csi300/transalpha/seed-42/` | Configuration, epoch history, forecast summary and compressed interval metrics |
-| `predictions/csi300/transalpha/seed-42/` | Compressed `scores.h5` with ordered timestamp and ticker keys |
-| `plots/csi300/seed-42/` | Separate heatmap and dendrogram PDFs after model comparison |
-
-Every output directory is relative to `--out`, which defaults to the working directory. Keep the root, market, model and seed consistent across stages.
+| [`models/`](models/) | TransAlpha, its component switches and the 15 baselines |
+| [`srcs/`](srcs/) | Data loader, experiment stages, reports and [shared defaults](srcs/defaults.json) |
+| [`scripts/`](scripts/) | Linux launchers for the corresponding `transalpha` commands |
+| [`legacy/`](legacy/README.md) | Historical calculations requiring private checkpoints or predictions |
+| [`tests/`](tests/) | Pipeline checks using real CSI 300 observations |
+| `checkpoints/`, `metrics/`, `predictions/`, `plots/` | Outputs under the chosen `--out` directory |
 
 <a id="data"></a>
-## 🗂️ Data
+## 2 · 🗂️ Data
 
-The [release assets](https://github.com/xybarnett/TransAlpha/releases/tag/v0.2.0) contain five data files. For a manual installation on Linux, download all five and `SHA256SUMS` into an empty `data/processed/csi300/` directory. Run the following from the project root.
+### From 15-minute cross sections to three splits
 
-```bash
-(
-  set -o noclobber
-  cd data/processed/csi300 || exit 1
-  sha256sum -c SHA256SUMS &&
-    cat csi300_20210104_20230928_train.h5.part0{1,2,3} > csi300_20210104_20230928_train.h5
-)
-transalpha download --market csi300 --verify-only
-```
+The original `preprocess.py` read one HDF5 file per 15-minute cross section. The release combines these observations into three ready-to-use splits. No raw files are needed.
 
-Manual assembly requires a further 4.80 GiB of working space. The [download command](srcs/download.py) avoids this extra copy.
-
-All inputs live under a single data root. Supply one file per required split. File prefixes can vary. The loader uses the suffixes `_train.h5`, `_val.h5` and `_test.h5`.
+1. Filter by the CSI 300 ticker list, require positive `STATUS_0` and `TRADE10_0`, and drop missing `CLOSE_1` or nonfinite factors.
+2. Clip each factor to its saved bounds (1st and 99th percentiles), then standardize across stocks at each timestamp.
+3. Join the supplied forward returns by ticker and timestamp. Keep the original return and its cross-sectional z-score. Count each ticker’s observations, sort by timestamp and ticker, then write one file per split.
 
 ```text
-data/
-├── processed/
-│   ├── csi300/
-│   │   ├── csi300_20210104_20230928_train.h5
-│   │   ├── csi300_20231009_20231229_val.h5
-│   │   └── csi300_20240102_20241231_test.h5
-│   └── csi500/                 # same three suffixes
-└── legacy/                     # optional original artifacts for replay
+data/processed/csi300/
+├── csi300_20210104_20230928_train.h5    3,113,503 rows
+├── csi300_20231009_20231229_val.h5        287,961 rows
+└── csi300_20240102_20241231_test.h5     1,159,888 rows
 ```
 
-The current experiments read only `processed/`. For CSI 300 and CSI 500 together, allow approximately 19 GiB for the six preprocessed splits. Only supply the segments you plan to run.
+### Inside each [HDF5](https://docs.h5py.org/en/stable/quick.html) file
 
-Each [HDF5](https://docs.h5py.org/en/stable/quick.html) file contains one row per unique timestamp and ticker. The model predicts the forward label already aligned with that row. The package reads these labels directly from the preprocessed split.
+Each row represents one stock at one timestamp. The examples below come from the first test row.
 
-| Key | Shape | Contents |
+| Key | Shape and type | Meaning and example |
 | --- | --- | --- |
-| `x` | `[N, F]` | Finite floating-point factors available at the decision time. The study uses 400. |
-| `y` | `[N]` or `[N, 1]` | Forward return standardized across stocks at that timestamp |
-| `original_returns` | `[N]` or `[N, 1]` | Forward return as a decimal fraction |
-| `ticker` | `[N]` | Nonempty HDF5 strings such as `000001.SZ` |
-| `date_15min` | `[N]` | Exchange-local strings such as `20240102_094500` |
+| `date_15min` | `[N]` bytes | Exchange time, `20240102_094500` |
+| `ticker` | `[N]` bytes | Stock identifier, `000001.SZ` |
+| `x` | `[N, 400]` float32 | Factors in sorted column order, starting with `1.35063, −0.05139, −0.12401` |
+| `y` | `[N, 1]` float64 | Standardized target, `−0.34451` |
+| `original_returns` | `[N, 1]` float64 | Unscaled return for simulation, `−0.016044` |
+| `filter_cond` | `[N]` int64 | Within split dates, `1` |
+| `pos_cum` | `[N]` float64 | Running observation count for that ticker, `1` |
 
-- Use the same feature order and dimension across chronological, disjoint splits. Fit any preprocessing parameters using training data only.
-- The loader sorts keys and constructs 16-bar histories for each ticker. It uses quarter-hour endpoints from 09:45 through 11:30 and 13:15 through 15:00. Histories can span observed trading days. A missing intraday bar interrupts a history. Supply a complete trading calendar in the input rows because entirely absent dates are treated as non-trading days.
-- Each split starts with a fresh history. At least two stocks must have complete histories at an eligible timestamp. Contiguous local feature arrays are memory-mapped. For compressed arrays the loader reads only the row ranges needed by each batch.
-- Set `--purge-bars` to cover the forward label horizon. The default discards the final 32 eligible timestamps of training and validation as a buffer. Verify the horizon before setting this value. The HDF5 schema does not encode it.
+The [loader](srcs/data.py) memory-maps the released factor matrix and builds 16-bar histories separately for each stock and split. Trading days have eight morning and eight afternoon bars. A missing intraday observation breaks that ticker’s history. The 2024 split has 3,872 timestamps across 242 days. After the first 15 warm-up bars, **3,857 cross sections** remain.
 
-<a id="experiments"></a>
-## 🧪 Experiments
+Other supported markets are `csi500`, `csi1000`, `csi2000` and `full_market`. Supply matching `*_train.h5`, `*_val.h5` and `*_test.h5` files in `data/processed/<market>/` and change `--market`. Only CSI 300 is distributed.
 
-### Configure once
+<a id="tuning"></a>
+## 3 · 🎛️ Tune hyperparameters
 
-[**srcs/defaults.json**](srcs/defaults.json) contains the experiment, market profiles, baseline architectures, optimizer settings, denoising parameters, loss weights, trading clock, tuning grid and portfolio assumptions. Use `transalpha config` to print the installed defaults. Supply a partial override with `--config` on each command. Unknown keys are rejected.
-
-Settings are applied in this order, with later values taking priority.
-
-1. Packaged defaults
-2. Local JSON file
-3. `TRANSALPHA_DATA` for the data root
-4. Command-line flags
-
-For example, save these settings as `experiment.json` in your working directory.
-
-```json
-{
-  "experiment": {
-    "market": "csi300",
-    "model": "transalpha",
-    "seed": 17,
-    "device": "auto",
-    "out": "runs/study"
-  },
-  "training": {"epochs": 10, "patience": 3, "min_delta": 0.00001, "purge_bars": 32},
-  "tuning": {"rates": [0.0001, 0.0003, 0.001], "weight_decays": [0.0, 0.00001]}
-}
-```
-
-Supported markets are `csi300`, `csi500`, `csi1000`, `csi2000` and `full_market`. Each uses its own folder under `processed/`. The market controls the TransAlpha profile. Baselines use the `baselines` and `baseline_optimizer` sections. The older `--profile` spelling remains available.
-
-### Control each stage
-
-All launchers in [scripts/](scripts/) use the active Python interpreter, or `PYTHON` if set. Each forwards options to the corresponding CLI command. For example, `scripts/train.sh --help` and `transalpha train --help` show the same controls.
-
-| Stage | Linux launcher | Key controls |
-| --- | --- | --- |
-| Download or verify CSI 300 | [download.sh](scripts/download.sh) | `--data`, `--split`, `--verify-only` |
-| Inspect splits | [check.sh](scripts/check.sh) | `--data`, `--market` |
-| Tune optimizer | [tune.sh](scripts/tune.sh) | `--rates`, `--weight-decays`, `--epochs`, `--patience`, `--min-delta` |
-| Fit | [train.sh](scripts/train.sh) | `--use-tuned` or `--lr`, `--clip-norm`, `--purge-bars` |
-| Score | [evaluate.sh](scripts/evaluate.sh) | Best checkpoint by default or `--checkpoint` |
-| Simulate | [backtest.sh](scripts/backtest.sh) | `--horizon-bars`, `--cost-bps`, `--annual-days`, `--risk-free` |
-| Compare | [plot.sh](scripts/plot.sh) | `--models`, `--market`, `--seed` |
-| Fit and score | [run.sh](scripts/run.sh) | Same settings as training |
-| Batch experiments | [benchmark.sh](scripts/benchmark.sh) | `MODELS`, `DEVICES` and training options |
-
-Training, tuning and evaluation support `--device cpu`, `--device cuda:0`, another visible GPU index or `--device auto`. Use `--threads` to limit PyTorch CPU threads. The seed controls initialization and shuffling. At later stages the seed selects the saved experiment. Backtests and plots run on CPU and reuse saved scores.
-
-### Tune → train → evaluate
+Choose a model with `transalpha models`. Keep the following Bash variables for steps 3–5. The example compares six optimizer settings on training and validation data only.
 
 ```bash
-scripts/check.sh --config experiment.json
-scripts/tune.sh --config experiment.json
-scripts/train.sh --config experiment.json --use-tuned
-scripts/evaluate.sh --config experiment.json
+study=(--market csi300 --model transalpha --seed 42 --out runs/tuned)
+fit=(--device auto --epochs 10 --patience 3 --min-delta 0.00001)
+
+scripts/tune.sh "${study[@]}" "${fit[@]}" \
+  --rates 0.0001 0.0003 0.001 --weight-decays 0 0.00001
 ```
 
-Tuning reuses the same training and validation panels across trials. It saves only `tuning.json` with the tested rates and weight decays, best epochs and validation errors. The test split stays closed. Training with `--use-tuned` reads the winning pair and fits from the selected seed. To skip tuning, omit that option or supply `--lr` and `--weight-decay`. Omitting the weight decay grid keeps the market or baseline default.
+[The search](srcs/tune.py) resets the seed for every trial and ranks trials by their lowest validation MSE. It stores the trial history in `metrics/csi300/transalpha/seed-42/tuning.json` under the study root. It saves no trial weights.
 
-Training and tuning stop when validation MSE fails to improve by more than `--min-delta` for `--patience` epochs. Training retains a single checkpoint with the lowest observed MSE. Evaluation restores its architecture, feature count and history. If you supply `--checkpoint`, any model, market or seed specified in your JSON or command must match the saved run. Only load trusted checkpoints.
+Use `transalpha config` to inspect defaults. A partial JSON file passed with `--config` overrides them. `TRANSALPHA_DATA` overrides the data root, and command-line flags take priority. Use `--device cpu`, `cuda:0` or another visible GPU index to select a device explicitly.
 
-### Compare models and markets
+<a id="training"></a>
+## 4 · 🧠 Train the model
 
 ```bash
-# Add a second model to the same study and compare predictions
-scripts/run.sh --config experiment.json --model gru
-scripts/plot.sh --config experiment.json --models transalpha gru
-
-# Use a separate market with the same settings
-scripts/run.sh --config experiment.json --market csi500
+scripts/train.sh "${study[@]}" "${fit[@]}" --use-tuned
 ```
 
-The [plotting module](srcs/plot.py) checks identical timestamp and ticker coverage and accumulates Pearson correlations in blocks. It writes `heatmap.pdf` and `dendrogram.pdf` under `plots/`, with the correlation matrix under `metrics/<market>/seed-<seed>/`. Install the `plots` extra for [Matplotlib](https://matplotlib.org/).
+To skip tuning, replace `--use-tuned` with `--lr 0.001 --weight-decay 0`. Use a fresh `--out` root or seed for a new run. Stages protect existing outputs.
 
-To run the entire registry sequentially, use `scripts/benchmark.sh --market csi300 --out runs/benchmark`. For multiple GPUs, distribute independent models across devices. Each worker processes one model at a time.
-
-```bash
-MODELS=transalpha,gru,dlinear,tcn DEVICES=cuda:0,cuda:1 \
-  scripts/benchmark.sh --market csi300 --epochs 5 --out runs/multi
+```mermaid
+flowchart LR
+    X["16 bars × 400 factors<br/>per stock"] --> C["Cross-sectional<br/>denoising"]
+    C --> G["Projection and<br/>temporal gating"]
+    G --> P["Smart Pooling<br/>last + maximum"]
+    P --> R["One score<br/>per stock"]
+    classDef navy fill:#193553,stroke:#193553,color:#ffffff
+    classDef blue fill:#def0fa,stroke:#4586a6,color:#112f48
+    classDef jade fill:#dcf6ed,stroke:#1b8d75,color:#104c42
+    class X,R navy
+    class C,G blue
+    class P jade
 ```
 
-<a id="models"></a>
-## 🧩 Models
+[Training](srcs/train.py) shuffles timestamps and keeps all eligible stocks from one timestamp together. The final 32 eligible timestamps of training and validation are held out as a buffer. TransAlpha combines ranking, regression and correlation losses. Baselines use MSE.
 
-The registry follows Tables 2 and 3 of the [paper](https://www.ijcai.org/proceedings/2026/580). These are the study’s adaptations for a single stock score. See the [model implementations](models/) and [baseline settings](srcs/defaults.json).
-
-| Family | CLI identifiers |
-| --- | --- |
-| TransAlpha | `transalpha` · `transalpha_no_csd` · `transalpha_no_temporal` |
-| Linear and dense | `dlinear` · `rlinear` · `tide` |
-| Recurrent | `gru` · `deepar` |
-| Convolutional | `tcn` · `modern_tcn` · `timesnet` |
-| Attention | `informer` · `autoformer` · `patchtst` · `pyraformer` · `crossformer` · `itransformer` · `fedformer` |
-
-Both ablations use the same [backbone](models/transalpha.py). The first bypasses cross-sectional denoising and the second bypasses temporal attention gating. TransAlpha uses a hybrid ranking, regression and correlation objective with a smooth gradient approximation for its hard denoising threshold. Baselines use MSE. DeepAR predicts the conditional mean with a zero target-history channel.
+Validation runs after every epoch. Training stops after three epochs without an MSE improvement larger than `0.00001` in this example. The lowest-MSE checkpoint goes to `checkpoints/csi300/transalpha/seed-42/best.pt`. The configuration and epoch history go under `metrics/`.
 
 <a id="evaluation"></a>
-## 📐 Evaluation
-
-Each TransAlpha batch contains all eligible stocks at **one** timestamp. Training shuffles timestamps. Evaluation keeps chronological order. ModernTCN and iTransformer use `--chunk-size` to limit feature expansion within a timestamp. Evaluation moves scores to CPU one timestamp at a time and stores no duplicate features or returns.
-
-| Statistic | Calculation |
-| --- | --- |
-| IC and Rank IC | Cross-sectional Pearson and tie-aware Spearman correlation, averaged over valid timestamps |
-| ICIR and Rank ICIR | Mean divided by sample standard deviation across timestamps |
-| Coverage | Observation, day, interval and valid correlation counts. Undefined statistics appear as `null`. |
-
-<details>
-<summary><b>Portfolio simulation</b> · Confirm the return horizon first</summary>
-
-The preprocessed labels can overlap. The package requires a verified, fixed number of trading bars per forward return. The horizon must divide the number of bars in a session. If the label horizon varies or is unknown, stop at forecast evaluation.
-
-For a dataset that **really has one-bar returns**, run the following after the study above.
+## 5 · 📊 Evaluate and backtest
 
 ```bash
-scripts/backtest.sh --config experiment.json --horizon-bars 1 \
-  --cost-bps 5 --annual-days 242 --risk-free 0.02
+portfolio=(--horizon-bars 1 --cost-bps 10 --cost-mode closed)
+scripts/evaluate.sh "${study[@]}" --device auto
+scripts/backtest.sh "${study[@]}" "${portfolio[@]}"
 ```
 
-The backtest reads saved scores and matches them to original returns in the preprocessed test split. It spaces entries by at least the specified horizon. It writes `backtest.json` and `portfolio.csv.gz` alongside the evaluation metrics. At every rebalance, stocks strictly above and below the median score share equal weights within their side. The long and short sides have exposures of +0.5 and −0.5. Median ties stay flat. A missing side puts the portfolio in cash. Costs apply to absolute changes in target weights including entry and final liquidation. Turnover is half that traded amount.
+[Evaluation](srcs/evaluate.py) restores the selected checkpoint and writes compressed scores under `predictions/`. IC and Rank IC average the Pearson and Spearman correlations across timestamps. ICIR and Rank ICIR divide those means by their sample standard deviations.
 
-The simulator groups net holding-period returns by entry date and compounds them within each day. Annual return is the daily arithmetic mean times annual trading days. Sharpe uses daily excess returns over cash. Information ratio uses active daily returns against the equal-weight universe. Both ratios scale by the square root of annual trading days. Maximum drawdown starts from unit wealth and uses daily closes. This simplified simulation excludes market impact, borrow fees and weight drift.
+[The backtest](srcs/backtest.py) matches scores to `original_returns`. Stocks above and below the median split +50% and −50% exposure equally within each side. Median ties stay flat. The example charges 10 basis points on closed positions, including final liquidation. Turnover is half the absolute change in weights.
+
+### CSI 300 comparison
+
+This comparison uses the nine metrics from [IJCAI Table 3](https://www.ijcai.org/proceedings/2026/0580.pdf#page=7). We ran **14 models for one epoch** with seed 42 and default optimizer settings on the revised pipeline. Each scored the same 1,154,493 stock–timestamp pairs. The paper used the [historical pipeline](legacy/README.md).
+
+> [!CAUTION]
+> The simulation treats each supplied return as one 15-minute bar. The files contain no exit timestamps, and adjacent same-stock test returns have a correlation of 0.952. If the labels overlap, compounding them can count the same price changes repeatedly. Treat the portfolio columns as illustrative.
+
+![CSI 300 forecast metrics and portfolio simulation across 14 models](plots/readme/results.png)
+
+TransAlpha had the highest Rank IC (0.07282). All 14 information ratios (IR) were negative against the equal-weight universe. Annualized return (AR) is mean daily net return × 242. Sharpe uses a 2% annual risk-free rate. Maximum drawdown (MDD) measures the largest decline from a daily wealth peak.
+
+<details>
+<summary><b>Regenerate the comparison and its CSV</b></summary>
+
+```bash
+comparison=(--market csi300 --seed 42 --out runs/comparison)
+models=(dlinear rlinear tide gru deepar tcn timesnet
+        informer autoformer patchtst pyraformer crossformer fedformer transalpha)
+for model in "${models[@]}"; do
+  device=(--device auto)
+  if [[ $model == gru || $model == timesnet ]]; then device=(--device cpu --threads 3); fi
+  scripts/run.sh "${comparison[@]}" --model "$model" --epochs 1 "${device[@]}" || break
+  scripts/backtest.sh "${comparison[@]}" --model "$model" "${portfolio[@]}" || break
+done
+scripts/report.sh "${comparison[@]}" --models "${models[@]}"
+```
+
+We used CPU for GRU and TimesNet and CUDA for the remaining models. `auto` falls back to CPU. Results can vary by device. To include the more expensive ModernTCN and iTransformer runs, replace the model list with `mapfile -t models < <(transalpha models --main)` before starting. Use `--chunk-size` to limit their memory use.
+
+[The report](srcs/report.py) writes `metrics/csi300/seed-42/results.csv` and `plots/csi300/seed-42/results.png` under the comparison root. For parallel training, [benchmark.sh](scripts/benchmark.sh) accepts comma-separated `MODELS` and `DEVICES` lists, e.g. `MODELS=gru,tcn DEVICES=cuda:0,cuda:1 scripts/benchmark.sh --out runs/parallel`.
 
 </details>
 
-### 🛠️ Development
+<a id="ablations"></a>
+## 6 · 🔬 Ablate three components
 
-`models/` contains the architectures. The [CLI](srcs/cli.py) dispatches to [tuning](srcs/tune.py), [training](srcs/train.py), [evaluation](srcs/evaluate.py), [backtesting](srcs/backtest.py) and [plotting](srcs/plot.py). The historical implementation remains separate in [legacy/](legacy/README.md).
+```bash
+scripts/ablations.sh --market csi300 --out runs/ablations --seed 42 \
+  --device auto --epochs 1 --horizon-bars 1 --cost-mode closed --cost-bps 10
+```
+
+[The ablation runner](srcs/ablations.py) fits the full model and three variants with the same data, seed, optimizer and epoch budget. It evaluates the test split after all four fits. The first two removals correspond to [Table 2](https://www.ijcai.org/proceedings/2026/0580.pdf#page=6). The Smart Pooling comparison is new.
+
+| Variant | IC | Rank IC | Δ Rank IC | Sharpe | Turnover |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Full TransAlpha | 0.06075 | 0.07282 | — | 3.202 | 13.20% |
+| Without cross-sectional denoising (CSD) | 0.05876 | 0.06893 | -0.00389 | 3.031 | 12.58% |
+| Without temporal attention gating (TAG) | 0.05955 | 0.07014 | -0.00268 | 2.862 | 15.65% |
+| Mean instead of Smart Pooling (SP) | 0.05475 | 0.06630 | -0.00652 | 3.077 | 2.75% |
+
+Replacing Smart Pooling with a temporal mean gave the largest Rank IC drop (0.00652) and the lowest turnover (2.75%). This change also narrows the first output layer’s input from 128 to 64 features.
+
+Full results and changes relative to TransAlpha are in `runs/ablations/metrics/csi300/seed-42/ablations.csv`. Omit the portfolio flags for forecast metrics alone.
+
+<a id="visualization"></a>
+## 7 · 🎨 Visualize prediction similarity
+
+After running the comparison in step 5, reuse its model list and output root.
+
+```bash
+scripts/plot.sh "${comparison[@]}" --models "${models[@]}"
+```
+
+[The plotting code](srcs/plot.py) checks that stocks and timestamps match, then accumulates correlations in blocks. Both figures use the same model order. The heatmap shows Pearson correlations between scores. The dendrogram groups models by average linkage using distance `1 − correlation`.
+
+![Pairwise correlations of CSI 300 predictions](plots/readme/heatmap.png)
+
+TransAlpha’s closest match was Crossformer (Pearson **0.883**). Their branches join at distance **0.117** in the tree below.
+
+![Average-linkage clustering of CSI 300 predictions](plots/readme/dendrogram.png)
+
+PNG and PDF files are under `runs/comparison/plots/csi300/seed-42/`. The numeric matrix is under `runs/comparison/metrics/csi300/seed-42/correlations.csv`.
+
+<details>
+<summary><b>Development and historical replay</b></summary>
 
 ```bash
 python -m pip install -e ".[test,plots]"
 python -m pytest -q
 ```
 
-Integration tests read unchanged observations from the first two trading days of each local CSI 300 split. They use a temporary directory and skip when the CSI 300 directory is absent. Registry and missing-input checks run without data. Tests cover ticker histories, prediction inputs, ablations, gradients, checkpoint reload, tuning and cost arithmetic. The package uses [NumPy](https://numpy.org/), [pandas](https://pandas.pydata.org/), [SciPy](https://scipy.org/), [h5py](https://www.h5py.org/) and [PyTorch](https://pytorch.org/). The [MIT license](LICENSE) applies to the code. The CSI 300 files are distributed separately.
+Integration tests use unchanged rows from two trading days per split and skip when CSI 300 is absent. The [historical replay guide](legacy/README.md) explains why archived scores differ from the revised pipeline. Dependencies include [NumPy](https://numpy.org/), [pandas](https://pandas.pydata.org/), [SciPy](https://scipy.org/), [h5py](https://www.h5py.org/), [PyTorch](https://pytorch.org/) and [Matplotlib](https://matplotlib.org/). The [MIT license](LICENSE) covers the code.
+
+</details>
 
 <a id="citation"></a>
 ## 📚 Citation

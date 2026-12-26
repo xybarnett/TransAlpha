@@ -102,8 +102,12 @@ class Run:
         return self.root / "predictions" / self.key / "scores.h5"
 
     @property
+    def tables(self):
+        return self.root / "metrics" / self.market / f"seed-{self.seed}"
+
+    @property
     def comparison(self):
-        return self.root / "metrics" / self.market / f"seed-{self.seed}" / "correlations.csv"
+        return self.tables / "correlations.csv"
 
     @property
     def plots(self):

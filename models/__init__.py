@@ -1,4 +1,4 @@
-"""Model registry for Tables 2 and 3."""
+"""Paper models plus a controlled Smart Pooling ablation."""
 
 from importlib import import_module
 
@@ -6,7 +6,8 @@ from ..config import DEFAULTS
 from .transalpha import TransAlpha
 
 BASELINES = DEFAULTS["baselines"]
-VARIANTS = ("transalpha", "transalpha_no_csd", "transalpha_no_temporal")
+PAPER_VARIANTS = ("transalpha", "transalpha_no_csd", "transalpha_no_temporal")
+VARIANTS = (*PAPER_VARIANTS, "transalpha_no_pooling")
 MODELS = (*VARIANTS, *BASELINES)
 
 
@@ -22,6 +23,7 @@ def build(name, features, *, width=None, dropout=None, parameters=None, denoisin
             csd=name != "transalpha_no_csd",
             denoising=denoising,
             tag=name != "transalpha_no_temporal",
+            smart_pooling=name != "transalpha_no_pooling",
         )
     if name not in BASELINES:
         raise ValueError(f"Unknown model {name!r}")
