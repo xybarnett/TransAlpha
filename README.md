@@ -11,7 +11,7 @@ Xiao Yang · Carleton University · IJCAI 2026 Main Track
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.6%2B-C1472C?style=for-the-badge&logo=pytorch&logoColor=white)](https://pytorch.org/get-started/locally/)
 [![MIT](https://img.shields.io/badge/License-MIT-117865?style=for-the-badge)](LICENSE)
 
-[Quick start](#quick-start) · [Data](#data) · [Experiments](#experiments) · [Models](#models) · [Evaluation](#evaluation) · [Historical replay](legacy/README.md) · [Citation](#citation)
+[Quick start](#quick-start) · [CSI 300 download](https://github.com/xybarnett/TransAlpha/releases/tag/v0.2.0) · [Data](#data) · [Experiments](#experiments) · [Models](#models) · [Evaluation](#evaluation) · [Historical replay](legacy/README.md) · [Citation](#citation)
 
 </div>
 
@@ -34,7 +34,7 @@ flowchart LR
 > [!IMPORTANT]
 > **Use the installed package for new experiments.** The revised pipeline constructs ticker histories, keeps each batch within a timestamp and uses the same portfolio rules for every model. These changes affect the scores. The [isolated replay guide](legacy/README.md) explains the original evaluation and its limitations.
 >
-> The paper uses proprietary factors. All experiments require local, preprocessed HDF5 splits. CSI 300 is the default example. The repository and pip package contain no market data, predictions, results or checkpoints.
+> The [v0.2.0 release](https://github.com/xybarnett/TransAlpha/releases/tag/v0.2.0) includes the preprocessed CSI 300 training, validation and test splits. Download them separately after installation. All other markets require your own compatible preprocessed files. Checkpoints, predictions and results stay local.
 
 <a id="quick-start"></a>
 ## 🚀 Quick start
@@ -55,14 +55,19 @@ python -m pip install ".[plots]"
 
 For NVIDIA GPUs, replace the CPU torch command with the appropriate command from the [PyTorch installer](https://pytorch.org/get-started/locally/). For a minimal installation without plotting, use `python -m pip install .` in the checkout, or install directly with `python -m pip install git+https://github.com/xybarnett/TransAlpha.git`.
 
-### 2 · Locate the real inputs
+### 2 · Download and check CSI 300
+
+The download is **7.03 GiB**. Skip the download if you already have the three splits. The source ZIP and pip installation contain only code and supporting files. Only the explicit download command accesses the release. Training and evaluation work offline.
 
 Run from the checkout with the layout below. For a dataset on another volume, set `TRANSALPHA_DATA` to the directory containing `processed/`. Individual commands can override it with `--data /path/to/data`.
 
 ```bash
 transalpha models
+transalpha download --market csi300
 transalpha check --market csi300
 ```
+
+The downloader streams the three training parts into one file and verifies SHA-256 hashes for each part and each complete split. If interrupted, rerun the same command to resume. Existing files are checked and never replaced. Use `transalpha download --verify-only` for an offline integrity check or `--split test` to fetch just the test split.
 
 The check reads all three splits. It validates their timestamp order, dimensions and ticker histories, then reports eligible timestamps before the split buffer. If you only want to inspect the available commands, use `transalpha --help` without a dataset.
 
@@ -85,6 +90,20 @@ Every output directory is relative to `--out`, which defaults to the working dir
 
 <a id="data"></a>
 ## 🗂️ Data
+
+The [release assets](https://github.com/xybarnett/TransAlpha/releases/tag/v0.2.0) contain five data files. For a manual installation on Linux, download all five and `SHA256SUMS` into an empty `data/processed/csi300/` directory. Run the following from the project root.
+
+```bash
+(
+  set -o noclobber
+  cd data/processed/csi300 || exit 1
+  sha256sum -c SHA256SUMS &&
+    cat csi300_20210104_20230928_train.h5.part0{1,2,3} > csi300_20210104_20230928_train.h5
+)
+transalpha download --market csi300 --verify-only
+```
+
+Manual assembly requires a further 4.80 GiB of working space. The [download command](srcs/download.py) avoids this extra copy.
 
 All inputs live under a single data root. Supply one file per required split. File prefixes can vary. The loader uses the suffixes `_train.h5`, `_val.h5` and `_test.h5`.
 
@@ -154,6 +173,7 @@ All launchers in [scripts/](scripts/) use the active Python interpreter, or `PYT
 
 | Stage | Linux launcher | Key controls |
 | --- | --- | --- |
+| Download or verify CSI 300 | [download.sh](scripts/download.sh) | `--data`, `--split`, `--verify-only` |
 | Inspect splits | [check.sh](scripts/check.sh) | `--data`, `--market` |
 | Tune optimizer | [tune.sh](scripts/tune.sh) | `--rates`, `--weight-decays`, `--epochs`, `--patience`, `--min-delta` |
 | Fit | [train.sh](scripts/train.sh) | `--use-tuned` or `--lr`, `--clip-norm`, `--purge-bars` |
@@ -251,7 +271,7 @@ python -m pip install -e ".[test,plots]"
 python -m pytest -q
 ```
 
-Integration tests read unchanged observations from the first two trading days of each local CSI 300 split. They use a temporary directory and skip when the CSI 300 directory is absent. Registry and missing-input checks run without data. Tests cover ticker histories, prediction inputs, ablations, gradients, checkpoint reload, tuning and cost arithmetic. The package uses [NumPy](https://numpy.org/), [pandas](https://pandas.pydata.org/), [SciPy](https://scipy.org/), [h5py](https://www.h5py.org/) and [PyTorch](https://pytorch.org/). The [MIT license](LICENSE) covers the code.
+Integration tests read unchanged observations from the first two trading days of each local CSI 300 split. They use a temporary directory and skip when the CSI 300 directory is absent. Registry and missing-input checks run without data. Tests cover ticker histories, prediction inputs, ablations, gradients, checkpoint reload, tuning and cost arithmetic. The package uses [NumPy](https://numpy.org/), [pandas](https://pandas.pydata.org/), [SciPy](https://scipy.org/), [h5py](https://www.h5py.org/) and [PyTorch](https://pytorch.org/). The [MIT license](LICENSE) applies to the code. The CSI 300 files are distributed separately.
 
 <a id="citation"></a>
 ## 📚 Citation

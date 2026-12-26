@@ -7,7 +7,7 @@ This directory is separate from the installed package. Use it to investigate the
 
 ## Required local artifacts
 
-Install the package from the same checkout. Run these commands from the repository root on Linux. No data or weights are distributed. The original archive is required for numerical replay. A corrected checkpoint cannot substitute for a historical one.
+Install the package from the same checkout. Run these commands from the repository root on Linux. The [CSI 300 release](https://github.com/xybarnett/TransAlpha/releases/tag/v0.2.0) supplies the preprocessed splits. Numerical replay also requires the original private prediction or checkpoint archive. A corrected checkpoint cannot substitute for a historical one.
 
 ```text
 data/

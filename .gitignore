@@ -190,6 +190,8 @@ cython_debug/
 /artifacts/
 /experiments/
 *.h5
+*.h5.part*
+*.h5.download
 *.hdf5
 *.pt
 *.ckpt

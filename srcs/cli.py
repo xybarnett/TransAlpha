@@ -19,6 +19,7 @@ def parser():
     commands.add_parser("models", help="list supported models")
     for name, help_text in {
         "config": "print effective JSON settings",
+        "download": "fetch or verify the released CSI 300 files",
         "check": "validate the three market splits",
         "tune": "compare optimizer settings on validation data only",
         "train": "fit and save the best checkpoint",
@@ -32,7 +33,10 @@ def parser():
         p.add_argument("--market", "--profile", help="market segment, e.g. csi300")
         if name != "plot":
             p.add_argument("--data", help="root containing processed/")
-        if name not in ("config", "check"):
+        if name == "download":
+            p.add_argument("--split", choices=["train", "val", "test"], help="default: all three")
+            p.add_argument("--verify-only", action="store_true", help="check local hashes offline")
+        if name not in ("config", "download", "check"):
             p.add_argument("--out", help="root for all stage outputs")
             p.add_argument("--seed", type=int, help="experiment seed and output selector")
             if name != "plot":
@@ -130,6 +134,12 @@ def dispatch(args):
     directory = run.inputs(data)
     if command == "config":
         print(json.dumps(cfg, indent=2))
+    elif command == "download":
+        from .download import download
+
+        download(
+            directory, run.market, getattr(args, "split", None), getattr(args, "verify_only", False)
+        )
     elif command == "check":
         check(directory, cfg["dataset"])
     elif command == "tune":

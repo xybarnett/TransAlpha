@@ -28,7 +28,7 @@ packages = ["transalpha", "transalpha.models"]
 package-dir = {transalpha = "srcs", "transalpha.models" = "models"}
 
 [tool.setuptools.package-data]
-transalpha = ["defaults.json"]
+transalpha = ["defaults.json", "csi300.json"]
 
 [tool.ruff]
 line-length = 100

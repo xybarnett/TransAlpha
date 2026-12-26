@@ -1,0 +1,49 @@
+{
+  "tag": "v0.2.0",
+  "url": "https://github.com/xybarnett/TransAlpha/releases/download/v0.2.0",
+  "files": {
+    "csi300_20210104_20230928_train.h5": {
+      "size": 5155965064,
+      "sha256": "3c142443935dd69cb26e5d7dc2662f931df49074cb54d195bdee053c7f1216bc",
+      "parts": [
+        {
+          "name": "csi300_20210104_20230928_train.h5.part01",
+          "size": 1879048192,
+          "sha256": "f865770e7908a97e1289808823e78fcc1d90601e022e777e72fb6441b983b1c1"
+        },
+        {
+          "name": "csi300_20210104_20230928_train.h5.part02",
+          "size": 1879048192,
+          "sha256": "af7e72cf07c6811152cc1a46e12a5cefe1f1d1d4fb50f3ada3b8e44eeaadf002"
+        },
+        {
+          "name": "csi300_20210104_20230928_train.h5.part03",
+          "size": 1397868680,
+          "sha256": "7695eddc523a416c34f1862d2145f56f24bd2635df3b22946de363d59fae21fa"
+        }
+      ]
+    },
+    "csi300_20231009_20231229_val.h5": {
+      "size": 476867512,
+      "sha256": "36a6b71a530afb805cc1446eadb9db46c7230a952220c56e7060433b7fa389f3",
+      "parts": [
+        {
+          "name": "csi300_20231009_20231229_val.h5",
+          "size": 476867512,
+          "sha256": "36a6b71a530afb805cc1446eadb9db46c7230a952220c56e7060433b7fa389f3"
+        }
+      ]
+    },
+    "csi300_20240102_20241231_test.h5": {
+      "size": 1920778624,
+      "sha256": "9d14e295628664658916645778456c8d9c4b0b852b5fc2cb7d3be9a6628fdf23",
+      "parts": [
+        {
+          "name": "csi300_20240102_20241231_test.h5",
+          "size": 1920778624,
+          "sha256": "9d14e295628664658916645778456c8d9c4b0b852b5fc2cb7d3be9a6628fdf23"
+        }
+      ]
+    }
+  }
+}
