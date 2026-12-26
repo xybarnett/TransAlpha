@@ -179,3 +179,27 @@ cython_debug/
 #  refer to https://docs.cursor.com/context/ignore-files
 .cursorignore
 .cursorindexingignore
+
+# Local research archive and training products
+/.original/
+/ts_mdls/
+/requirements.txt.txt
+/data/
+/data1/
+/runs/
+/artifacts/
+/experiments/
+*.h5
+*.hdf5
+*.pt
+*.ckpt
+*.pth
+*.safetensors
+*.npz
+*.npy
+*.log
+/outputs/
+/results/
+/checkpoints/
+*.csv
+*.csv.gz

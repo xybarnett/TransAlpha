@@ -1,0 +1,37 @@
+{
+  "full_market": {
+    "width": 256,
+    "dropout": 0.5,
+    "learning_rate": 0.0001,
+    "weight_decay": 1e-05,
+    "scheduler_gamma": 0.95
+  },
+  "csi300": {
+    "width": 64,
+    "dropout": 0.5,
+    "learning_rate": 0.001,
+    "weight_decay": 0.0,
+    "scheduler_gamma": 0.95
+  },
+  "csi500": {
+    "width": 128,
+    "dropout": 0.5,
+    "learning_rate": 3e-05,
+    "weight_decay": 1e-06,
+    "scheduler_gamma": 0.96
+  },
+  "csi1000": {
+    "width": 128,
+    "dropout": 0.5,
+    "learning_rate": 2e-05,
+    "weight_decay": 5e-06,
+    "scheduler_gamma": 0.98
+  },
+  "csi2000": {
+    "width": 256,
+    "dropout": 0.5,
+    "learning_rate": 2e-05,
+    "weight_decay": 3e-06,
+    "scheduler_gamma": 0.97
+  }
+}

@@ -1,0 +1,125 @@
+{
+  "dlinear": {
+    "hidden_size": 64,
+    "num_layers": 1,
+    "dropout": 0.5,
+    "output_size": 1,
+    "trend_window": 24,
+    "batch_norm": true
+  },
+  "rlinear": {
+    "hidden_size": 64,
+    "num_layers": 1,
+    "dropout": 0.5,
+    "output_size": 1,
+    "residual_windows": [
+      6,
+      12,
+      24
+    ],
+    "batch_norm": true
+  },
+  "tide": {
+    "hidden_size": 64,
+    "num_layers": 1,
+    "dropout": 0.5,
+    "output_size": 1,
+    "embed_dim": 32,
+    "num_kernels": 3,
+    "future_feat_size": 0,
+    "batch_norm": true,
+    "embed_norm": true
+  },
+  "gru": {
+    "hidden_size": 64,
+    "num_layers": 1,
+    "dropout": 0.5,
+    "output_size": 1
+  },
+  "deepar": {
+    "hidden_size": 64,
+    "num_layers": 1,
+    "dropout": 0.5
+  },
+  "tcn": {
+    "hidden_size": 64,
+    "num_layers": 1,
+    "dropout": 0.5,
+    "kernel_size": 3
+  },
+  "timesnet": {
+    "hidden_size": 64,
+    "num_layers": 1,
+    "dropout": 0.5,
+    "kernel_size": 3,
+    "period": 4
+  },
+  "modern_tcn": {
+    "hidden_size": 64,
+    "num_layers": 1,
+    "dropout": 0.5,
+    "output_size": 1,
+    "large_kernel": 15,
+    "small_kernel": 3,
+    "ffn_ratio": 4
+  },
+  "informer": {
+    "hidden_size": 64,
+    "num_heads": 2,
+    "num_layers": 1,
+    "dropout": 0.5,
+    "local_window": 12,
+    "global_stride": 16,
+    "d_ff": 128
+  },
+  "autoformer": {
+    "hidden_size": 64,
+    "num_heads": 2,
+    "num_layers": 1,
+    "dropout": 0.5,
+    "d_ff": 128,
+    "kernel_size": 3
+  },
+  "patchtst": {
+    "d_model": 64,
+    "num_heads": 2,
+    "num_layers": 1,
+    "dropout": 0.5,
+    "patch_size": 4,
+    "dim_feedforward": 128
+  },
+  "pyraformer": {
+    "d_model": 64,
+    "num_heads": 2,
+    "num_layers": 1,
+    "pyramid_levels": 3,
+    "dropout": 0.5,
+    "output_size": 1
+  },
+  "crossformer": {
+    "d_model": 64,
+    "num_heads": 2,
+    "num_layers": 1,
+    "scales": [
+      1,
+      2,
+      4
+    ],
+    "dropout": 0.5,
+    "output_size": 1
+  },
+  "itransformer": {
+    "num_layers": 1,
+    "dropout": 0.5,
+    "num_heads": 2,
+    "seq_len": 60,
+    "d_model": 64
+  },
+  "fedformer": {
+    "hidden_size": 64,
+    "num_layers": 1,
+    "num_heads": 2,
+    "modes": 16,
+    "dropout": 0.5
+  }
+}
