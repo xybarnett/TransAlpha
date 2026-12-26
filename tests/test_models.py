@@ -1,9 +1,9 @@
 import pytest
 import torch
-
+from transalpha.config import DEFAULTS
 from transalpha.data import Panel, split_file
-from transalpha.engine import chunks, loss
 from transalpha.models import MODELS, VARIANTS, build
+from transalpha.train import chunks, loss
 
 
 def test_registry_and_ablations():
@@ -23,10 +23,10 @@ def test_training_step(market, name):
     torch.manual_seed(42)
     model = build(name, x.size(-1))
     if name in VARIANTS:
-        assert len(chunks(model, x)) == 1
+        assert len(chunks(model, x, DEFAULTS["training"]["chunk_size"])) == 1
     pred = model(x).flatten()
     assert pred.shape == y.shape
-    objective = loss(pred, y) if name in VARIANTS else (pred - y).square().mean()
+    objective = loss(pred, y, DEFAULTS["loss"]) if name in VARIANTS else (pred - y).square().mean()
     objective.backward()
     grads = [p.grad for p in model.parameters() if p.grad is not None]
     assert grads and all(torch.isfinite(g).all() for g in grads)

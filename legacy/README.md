@@ -23,7 +23,7 @@ The default root is `./data`. Set `TRANSALPHA_DATA` or pass `--root /path/to/dat
 ### A · Recompute metrics from prediction files
 
 ```bash
-legacy/replay.sh --source predictions --subset csi300 --model transalpha \
+scripts/replay.sh --source predictions --subset csi300 --model transalpha \
   --out runs/historical/metrics
 ```
 
@@ -32,7 +32,7 @@ Only `legacy/predict/` under the data root is required. Files must contain `date
 ### B · Run inference from a historical checkpoint
 
 ```bash
-legacy/replay.sh --source checkpoints --subset csi300 --model transalpha \
+scripts/replay.sh --source checkpoints --subset csi300 --model transalpha \
   --device auto --out runs/historical/checkpoint
 ```
 

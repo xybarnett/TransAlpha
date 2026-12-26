@@ -1,0 +1,234 @@
+{
+  "experiment": {
+    "model": "transalpha",
+    "market": "csi300",
+    "seed": 42,
+    "device": "auto",
+    "threads": 2,
+    "data": "data",
+    "out": "."
+  },
+  "dataset": {
+    "history": 16,
+    "slots": [
+      "094500",
+      "100000",
+      "101500",
+      "103000",
+      "104500",
+      "110000",
+      "111500",
+      "113000",
+      "131500",
+      "133000",
+      "134500",
+      "140000",
+      "141500",
+      "143000",
+      "144500",
+      "150000"
+    ]
+  },
+  "training": {
+    "epochs": 10,
+    "patience": 3,
+    "min_delta": 0.0,
+    "purge_bars": 32,
+    "chunk_size": 32,
+    "clip_norm": 1.0
+  },
+  "tuning": {
+    "rates": [
+      0.0001,
+      0.0003,
+      0.001
+    ],
+    "weight_decays": []
+  },
+  "denoising": {
+    "initial_threshold": 0.001,
+    "surrogate_slope": 10.0
+  },
+  "loss": {
+    "tail_fraction": 0.2,
+    "margin": 0.1,
+    "ranking": 0.4,
+    "huber": 0.05,
+    "correlation": 0.4,
+    "interaction": 0.1,
+    "regularization": 5e-07
+  },
+  "backtest": {
+    "cost_bps": 0.0,
+    "annual_days": 242,
+    "risk_free": 0.02,
+    "horizon_bars": null
+  },
+  "markets": {
+    "full_market": {
+      "width": 256,
+      "dropout": 0.5,
+      "learning_rate": 0.0001,
+      "weight_decay": 1e-05,
+      "scheduler_gamma": 0.95
+    },
+    "csi300": {
+      "width": 64,
+      "dropout": 0.5,
+      "learning_rate": 0.001,
+      "weight_decay": 0.0,
+      "scheduler_gamma": 0.95
+    },
+    "csi500": {
+      "width": 128,
+      "dropout": 0.5,
+      "learning_rate": 3e-05,
+      "weight_decay": 1e-06,
+      "scheduler_gamma": 0.96
+    },
+    "csi1000": {
+      "width": 128,
+      "dropout": 0.5,
+      "learning_rate": 2e-05,
+      "weight_decay": 5e-06,
+      "scheduler_gamma": 0.98
+    },
+    "csi2000": {
+      "width": 256,
+      "dropout": 0.5,
+      "learning_rate": 2e-05,
+      "weight_decay": 3e-06,
+      "scheduler_gamma": 0.97
+    }
+  },
+  "baseline_optimizer": {
+    "learning_rate": 0.001,
+    "weight_decay": 0.0,
+    "scheduler_gamma": 0.95
+  },
+  "baselines": {
+    "dlinear": {
+      "hidden_size": 64,
+      "num_layers": 1,
+      "dropout": 0.5,
+      "output_size": 1,
+      "trend_window": 24,
+      "batch_norm": true
+    },
+    "rlinear": {
+      "hidden_size": 64,
+      "num_layers": 1,
+      "dropout": 0.5,
+      "output_size": 1,
+      "residual_windows": [
+        6,
+        12,
+        24
+      ],
+      "batch_norm": true
+    },
+    "tide": {
+      "hidden_size": 64,
+      "num_layers": 1,
+      "dropout": 0.5,
+      "output_size": 1,
+      "embed_dim": 32,
+      "num_kernels": 3,
+      "future_feat_size": 0,
+      "batch_norm": true,
+      "embed_norm": true
+    },
+    "gru": {
+      "hidden_size": 64,
+      "num_layers": 1,
+      "dropout": 0.5,
+      "output_size": 1
+    },
+    "deepar": {
+      "hidden_size": 64,
+      "num_layers": 1,
+      "dropout": 0.5
+    },
+    "tcn": {
+      "hidden_size": 64,
+      "num_layers": 1,
+      "dropout": 0.5,
+      "kernel_size": 3
+    },
+    "timesnet": {
+      "hidden_size": 64,
+      "num_layers": 1,
+      "dropout": 0.5,
+      "kernel_size": 3,
+      "period": 4
+    },
+    "modern_tcn": {
+      "hidden_size": 64,
+      "num_layers": 1,
+      "dropout": 0.5,
+      "output_size": 1,
+      "large_kernel": 15,
+      "small_kernel": 3,
+      "ffn_ratio": 4
+    },
+    "informer": {
+      "hidden_size": 64,
+      "num_heads": 2,
+      "num_layers": 1,
+      "dropout": 0.5,
+      "local_window": 12,
+      "global_stride": 16,
+      "d_ff": 128
+    },
+    "autoformer": {
+      "hidden_size": 64,
+      "num_heads": 2,
+      "num_layers": 1,
+      "dropout": 0.5,
+      "d_ff": 128,
+      "kernel_size": 3
+    },
+    "patchtst": {
+      "d_model": 64,
+      "num_heads": 2,
+      "num_layers": 1,
+      "dropout": 0.5,
+      "patch_size": 4,
+      "dim_feedforward": 128
+    },
+    "pyraformer": {
+      "d_model": 64,
+      "num_heads": 2,
+      "num_layers": 1,
+      "pyramid_levels": 3,
+      "dropout": 0.5,
+      "output_size": 1
+    },
+    "crossformer": {
+      "d_model": 64,
+      "num_heads": 2,
+      "num_layers": 1,
+      "scales": [
+        1,
+        2,
+        4
+      ],
+      "dropout": 0.5,
+      "output_size": 1
+    },
+    "itransformer": {
+      "num_layers": 1,
+      "dropout": 0.5,
+      "num_heads": 2,
+      "seq_len": 60,
+      "d_model": 64
+    },
+    "fedformer": {
+      "hidden_size": 64,
+      "num_layers": 1,
+      "num_heads": 2,
+      "modes": 16,
+      "dropout": 0.5
+    }
+  }
+}

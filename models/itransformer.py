@@ -153,11 +153,4 @@ class iTransformer(nn.Module):
 
 
 def get_itransformer_model(input_size, **kwargs):
-    return iTransformer(
-        input_size=input_size,
-        seq_len=kwargs["seq_len"],
-        d_model=kwargs.get("d_model", 32),  # Smaller d_model reduces activation magnitude
-        num_heads=kwargs.get("num_heads", 2),
-        num_layers=kwargs.get("num_layers", 2),
-        dropout=kwargs.get("dropout", 0.4),  # Higher dropout to regularize
-    )
+    return iTransformer(input_size=input_size, **kwargs)

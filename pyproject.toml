@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "transalpha"
-version = "0.1.0"
+version = "0.2.0"
 description = "Cross-sectional intraday forecasting experiments for TransAlpha (IJCAI 2026)"
 authors = [{name = "Xiao Yang"}]
 license = "MIT"
@@ -23,15 +23,15 @@ Paper = "https://doi.org/10.24963/ijcai.2026/580"
 [project.scripts]
 transalpha = "transalpha.cli:main"
 
-[tool.setuptools.packages.find]
-where = ["src"]
+[tool.setuptools]
+packages = ["transalpha", "transalpha.models"]
+package-dir = {transalpha = "srcs", "transalpha.models" = "models"}
 
 [tool.setuptools.package-data]
-transalpha = ["profiles.json", "models/*.json"]
+transalpha = ["defaults.json"]
 
 [tool.ruff]
 line-length = 100
-
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "I"]

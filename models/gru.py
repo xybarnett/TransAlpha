@@ -38,5 +38,4 @@ class BaselineGRU(nn.Module):
 
 
 def get_gru_model(input_size, **kwargs):
-    """Config-driven model factory: all hyperparameters come from model_configs.py"""
     return BaselineGRU(input_size=input_size, **kwargs)

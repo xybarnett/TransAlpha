@@ -3,13 +3,18 @@
 import torch
 from torch import nn
 
+from ..config import DEFAULTS
+
 
 class AdaptiveCSD(nn.Module):
-    def __init__(self, features):
+    def __init__(self, features, *, initial_threshold, surrogate_slope):
         super().__init__()
         self.alpha_scale = nn.Parameter(torch.ones(1, 1, features))
         self.beta_scale = nn.Parameter(torch.ones(1, 1, features))
-        self.noise_threshold = nn.Parameter(torch.tensor(1e-3))
+        if initial_threshold < 0 or surrogate_slope <= 0:
+            raise ValueError("Use a nonnegative CSD threshold and a positive surrogate slope")
+        self.noise_threshold = nn.Parameter(torch.tensor(float(initial_threshold)))
+        self.surrogate_slope = surrogate_slope
 
     def forward(self, x):
         beta = x.mean(0, keepdim=True)
@@ -18,7 +23,7 @@ class AdaptiveCSD(nn.Module):
         distance = alpha.abs() - self.noise_threshold.abs()
         gate = (distance > 0).to(x.dtype)
         if self.training:
-            soft = torch.sigmoid(10 * distance)
+            soft = torch.sigmoid(self.surrogate_slope * distance)
             gate = gate + (soft - soft.detach())
         return alpha + gate * (alpha * self.alpha_scale - alpha) + beta * self.beta_scale
 
@@ -35,9 +40,10 @@ class TemporalAttentionGating(nn.Module):
 class TransAlpha(nn.Module):
     """Forward input is (stocks, history, features). Only the requested block is disabled."""
 
-    def __init__(self, features, width=64, dropout=0.5, *, csd=True, tag=True):
+    def __init__(self, features, width, dropout, *, csd=True, tag=True, denoising=None):
         super().__init__()
-        self.csd = AdaptiveCSD(features) if csd else nn.Identity()
+        options = denoising or DEFAULTS["denoising"]
+        self.csd = AdaptiveCSD(features, **options) if csd else nn.Identity()
         self.input_proj = nn.Sequential(
             nn.Linear(features, width), nn.LayerNorm(width), nn.ReLU(), nn.Dropout(dropout)
         )

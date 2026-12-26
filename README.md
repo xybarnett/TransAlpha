@@ -32,9 +32,9 @@ flowchart LR
 ```
 
 > [!IMPORTANT]
-> **Use the installed package for new experiments.** The revised pipeline fixes mixed-ticker windows, prevents future samples from entering a batch, and uses one portfolio method for every model. These changes affect the scores. The [isolated replay guide](legacy/README.md) explains the original evaluation and its limitations.
+> **Use the installed package for new experiments.** The revised pipeline constructs ticker histories, keeps each batch within a timestamp and uses the same portfolio rules for every model. These changes affect the scores. The [isolated replay guide](legacy/README.md) explains the original evaluation and its limitations.
 >
-> The paper uses proprietary factors. Supply your own authorized, preprocessed HDF5 files. The repository and pip package contain no market data, predictions, results or checkpoints.
+> The paper uses proprietary factors. All experiments require local, preprocessed HDF5 splits. CSI 300 is the default example. The repository and pip package contain no market data, predictions, results or checkpoints.
 
 <a id="quick-start"></a>
 ## 🚀 Quick start
@@ -61,26 +61,27 @@ Run from the checkout with the layout below. For a dataset on another volume, se
 
 ```bash
 transalpha models
-transalpha check --profile csi300
+transalpha check --market csi300
 ```
 
 The check reads all three splits. It validates their timestamp order, dimensions and ticker histories, then reports eligible timestamps before the split buffer. If you only want to inspect the available commands, use `transalpha --help` without a dataset.
 
-### 3 · Run one training epoch
+### 3 · Train and evaluate one epoch
 
 ```bash
-transalpha run --profile csi300 --epochs 1 --device auto --out runs/first
+transalpha run --market csi300 --model transalpha --epochs 1 --seed 42 --device auto
 ```
 
-This uses the **entire** CSI 300 split. The default device is CUDA when available and CPU otherwise. Choose a new output directory for each run.
+This reads the full training and validation splits, saves the best checkpoint and evaluates it once on the test split. For new runs, change the seed or use a separate root with `--out runs/second`. Stages refuse to overwrite their own files.
 
-| File under `runs/first/` | Contents |
+| Directory | Contents for the example |
 | --- | --- |
-| `config.json` and `history.jsonl` | Settings and validation history |
-| `best.pt` | Checkpoint selected by validation MSE |
-| `evaluation/metrics.json` | Forecast summary |
-| `evaluation/intervals.csv` | Per-timestamp diagnostics |
-| `evaluation/predictions.csv.gz` | Scores, labels, timestamps and tickers |
+| `checkpoints/csi300/transalpha/seed-42/` | Best validation checkpoint, `best.pt` |
+| `metrics/csi300/transalpha/seed-42/` | Configuration, epoch history, forecast summary and compressed interval metrics |
+| `predictions/csi300/transalpha/seed-42/` | Compressed `scores.h5` with ordered timestamp and ticker keys |
+| `plots/csi300/seed-42/` | Separate heatmap and dendrogram PDFs after model comparison |
+
+Every output directory is relative to `--out`, which defaults to the working directory. Keep the root, market, model and seed consistent across stages.
 
 <a id="data"></a>
 ## 🗂️ Data
@@ -95,13 +96,12 @@ data/
 │   │   ├── csi300_20231009_20231229_val.h5
 │   │   └── csi300_20240102_20241231_test.h5
 │   └── csi500/                 # same three suffixes
-├── public/                     # optional local reference files
 └── legacy/                     # optional original artifacts for replay
 ```
 
-The current experiments read only `processed/`. The six study splits total approximately 19 GiB. Keep them on local or mounted storage. The loader does not require raw factor files.
+The current experiments read only `processed/`. For CSI 300 and CSI 500 together, allow approximately 19 GiB for the six preprocessed splits. Only supply the segments you plan to run.
 
-Each [HDF5](https://docs.h5py.org/en/stable/quick.html) file contains one row per unique timestamp and ticker. The model predicts the forward label already aligned with that row. Prepare the labels before running the package.
+Each [HDF5](https://docs.h5py.org/en/stable/quick.html) file contains one row per unique timestamp and ticker. The model predicts the forward label already aligned with that row. The package reads these labels directly from the preprocessed split.
 
 | Key | Shape | Contents |
 | --- | --- | --- |
@@ -113,54 +113,95 @@ Each [HDF5](https://docs.h5py.org/en/stable/quick.html) file contains one row pe
 
 - Use the same feature order and dimension across chronological, disjoint splits. Fit any preprocessing parameters using training data only.
 - The loader sorts keys and constructs 16-bar histories for each ticker. It uses quarter-hour endpoints from 09:45 through 11:30 and 13:15 through 15:00. Histories can span observed trading days. A missing intraday bar interrupts a history. Supply a complete trading calendar in the input rows because entirely absent dates are treated as non-trading days.
-- Each split starts with a fresh history. At least two stocks must have complete histories at an eligible timestamp. Contiguous local feature arrays are memory-mapped. Compressed arrays load into memory.
-- Set `--purge-bars` to cover the forward label horizon. The real-data default discards the final 32 eligible timestamps of training and validation as a buffer. Verify the horizon with your data provider. The buffer is configurable because the HDF5 schema does not encode the label horizon.
+- Each split starts with a fresh history. At least two stocks must have complete histories at an eligible timestamp. Contiguous local feature arrays are memory-mapped. For compressed arrays the loader reads only the row ranges needed by each batch.
+- Set `--purge-bars` to cover the forward label horizon. The default discards the final 32 eligible timestamps of training and validation as a buffer. Verify the horizon before setting this value. The HDF5 schema does not encode it.
 
 <a id="experiments"></a>
 ## 🧪 Experiments
 
-### Train and evaluate CSI 300
+### Configure once
 
-```bash
-transalpha run --profile csi300 --model transalpha \
-  --epochs 10 --seed 42 --device auto --out runs/csi300/transalpha
+[**srcs/defaults.json**](srcs/defaults.json) contains the experiment, market profiles, baseline architectures, optimizer settings, denoising parameters, loss weights, trading clock, tuning grid and portfolio assumptions. Use `transalpha config` to print the installed defaults. Supply a partial override with `--config` on each command. Unknown keys are rejected.
+
+Settings are applied in this order, with later values taking priority.
+
+1. Packaged defaults
+2. Local JSON file
+3. `TRANSALPHA_DATA` for the data root
+4. Command-line flags
+
+For example, save these settings as `experiment.json` in your working directory.
+
+```json
+{
+  "experiment": {
+    "market": "csi300",
+    "model": "transalpha",
+    "seed": 17,
+    "device": "auto",
+    "out": "runs/study"
+  },
+  "training": {"epochs": 10, "patience": 3, "min_delta": 0.00001, "purge_bars": 32},
+  "tuning": {"rates": [0.0001, 0.0003, 0.001], "weight_decays": [0.0, 0.00001]}
+}
 ```
 
-Use `--device cpu` or `--device cuda:0` to select a device. For CSI 500 use `--profile csi500` and a fresh output path. The [profiles](src/transalpha/profiles.json) also cover `csi1000`, `csi2000` and `full_market`. Profiles set TransAlpha width, dropout and optimizer parameters. They never download data.
+Supported markets are `csi300`, `csi500`, `csi1000`, `csi2000` and `full_market`. Each uses its own folder under `processed/`. The market controls the TransAlpha profile. Baselines use the `baselines` and `baseline_optimizer` sections. The older `--profile` spelling remains available.
 
-### Tune without reading the test split
+### Control each stage
 
-```bash
-transalpha tune --profile csi300 --model transalpha \
-  --rates 0.0001 0.0003 0.001 --epochs 5 --out runs/search
-BEST=$(python -c 'import json; print(json.load(open("runs/search/trials.json"))[0]["checkpoint"])')
-transalpha evaluate --checkpoint "$BEST" --out runs/held-out
-```
+All launchers in [scripts/](scripts/) use the active Python interpreter, or `PYTHON` if set. Each forwards options to the corresponding CLI command. For example, `scripts/train.sh --help` and `transalpha train --help` show the same controls.
 
-Each trial starts from the same seed. The lowest validation MSE comes first in `trials.json`. To train a single model without evaluation, use `transalpha train` with the same options as `run`. The default patience is three epochs. Checkpoints are local PyTorch state dictionaries with run metadata. Only load files you trust.
+| Stage | Linux launcher | Key controls |
+| --- | --- | --- |
+| Inspect splits | [check.sh](scripts/check.sh) | `--data`, `--market` |
+| Tune optimizer | [tune.sh](scripts/tune.sh) | `--rates`, `--weight-decays`, `--epochs`, `--patience`, `--min-delta` |
+| Fit | [train.sh](scripts/train.sh) | `--use-tuned` or `--lr`, `--clip-norm`, `--purge-bars` |
+| Score | [evaluate.sh](scripts/evaluate.sh) | Best checkpoint by default or `--checkpoint` |
+| Simulate | [backtest.sh](scripts/backtest.sh) | `--horizon-bars`, `--cost-bps`, `--annual-days`, `--risk-free` |
+| Compare | [plot.sh](scripts/plot.sh) | `--models`, `--market`, `--seed` |
+| Fit and score | [run.sh](scripts/run.sh) | Same settings as training |
+| Batch experiments | [benchmark.sh](scripts/benchmark.sh) | `MODELS`, `DEVICES` and training options |
 
-### Repeat a selection on Linux
+Training, tuning and evaluation support `--device cpu`, `--device cuda:0`, another visible GPU index or `--device auto`. Use `--threads` to limit PyTorch CPU threads. The seed controls initialization and shuffling. At later stages the seed selects the saved experiment. Backtests and plots run on CPU and reuse saved scores.
 
-```bash
-EPOCHS=3 DEVICE=cuda:0 scripts/run.sh data csi300 runs/selection \
-  transalpha transalpha_no_csd transalpha_no_temporal gru
-```
-
-[run.sh](scripts/run.sh) creates one directory per model. [benchmark.sh](scripts/benchmark.sh) accepts the same first three arguments and runs all 18 models sequentially. Both accept `EPOCHS`, `DEVICE`, `PURGE_BARS` and `PYTHON`. The first argument is the data root. A full benchmark can take substantial time and disk space.
-
-### Compare two runs
+### Tune → train → evaluate
 
 ```bash
-transalpha compare runs/selection/transalpha/evaluation \
-  runs/selection/gru/evaluation --out runs/comparison
+scripts/check.sh --config experiment.json
+scripts/tune.sh --config experiment.json
+scripts/train.sh --config experiment.json --use-tuned
+scripts/evaluate.sh --config experiment.json
 ```
 
-The comparison requires identical timestamp and ticker coverage. It writes a Pearson correlation matrix and a PDF heatmap with an average-linkage dendrogram. Use the `plots` extra for [Matplotlib](https://matplotlib.org/).
+Tuning reuses the same training and validation panels across trials. It saves only `tuning.json` with the tested rates and weight decays, best epochs and validation errors. The test split stays closed. Training with `--use-tuned` reads the winning pair and fits from the selected seed. To skip tuning, omit that option or supply `--lr` and `--weight-decay`. Omitting the weight decay grid keeps the market or baseline default.
+
+Training and tuning stop when validation MSE fails to improve by more than `--min-delta` for `--patience` epochs. Training retains a single checkpoint with the lowest observed MSE. Evaluation restores its architecture, feature count and history. If you supply `--checkpoint`, any model, market or seed specified in your JSON or command must match the saved run. Only load trusted checkpoints.
+
+### Compare models and markets
+
+```bash
+# Add a second model to the same study and compare predictions
+scripts/run.sh --config experiment.json --model gru
+scripts/plot.sh --config experiment.json --models transalpha gru
+
+# Use a separate market with the same settings
+scripts/run.sh --config experiment.json --market csi500
+```
+
+The [plotting module](srcs/plot.py) checks identical timestamp and ticker coverage and accumulates Pearson correlations in blocks. It writes `heatmap.pdf` and `dendrogram.pdf` under `plots/`, with the correlation matrix under `metrics/<market>/seed-<seed>/`. Install the `plots` extra for [Matplotlib](https://matplotlib.org/).
+
+To run the entire registry sequentially, use `scripts/benchmark.sh --market csi300 --out runs/benchmark`. For multiple GPUs, distribute independent models across devices. Each worker processes one model at a time.
+
+```bash
+MODELS=transalpha,gru,dlinear,tcn DEVICES=cuda:0,cuda:1 \
+  scripts/benchmark.sh --market csi300 --epochs 5 --out runs/multi
+```
 
 <a id="models"></a>
 ## 🧩 Models
 
-The registry follows Tables 2 and 3 of the [paper](https://www.ijcai.org/proceedings/2026/580). These are the study’s adaptations for a single stock score. See the [model implementations](src/transalpha/models/) and [baseline settings](src/transalpha/models/baselines.json).
+The registry follows Tables 2 and 3 of the [paper](https://www.ijcai.org/proceedings/2026/580). These are the study’s adaptations for a single stock score. See the [model implementations](models/) and [baseline settings](srcs/defaults.json).
 
 | Family | CLI identifiers |
 | --- | --- |
@@ -170,12 +211,12 @@ The registry follows Tables 2 and 3 of the [paper](https://www.ijcai.org/proceed
 | Convolutional | `tcn` · `modern_tcn` · `timesnet` |
 | Attention | `informer` · `autoformer` · `patchtst` · `pyraformer` · `crossformer` · `itransformer` · `fedformer` |
 
-Both ablations use the same [backbone](src/transalpha/models/core.py). The first bypasses cross-sectional denoising and the second bypasses temporal attention gating. TransAlpha uses a hybrid ranking, regression and correlation objective with a smooth gradient approximation for its hard denoising threshold. Baselines use MSE. DeepAR predicts the conditional mean with a zero target-history channel.
+Both ablations use the same [backbone](models/transalpha.py). The first bypasses cross-sectional denoising and the second bypasses temporal attention gating. TransAlpha uses a hybrid ranking, regression and correlation objective with a smooth gradient approximation for its hard denoising threshold. Baselines use MSE. DeepAR predicts the conditional mean with a zero target-history channel.
 
 <a id="evaluation"></a>
 ## 📐 Evaluation
 
-Each TransAlpha batch contains all eligible stocks at **one** timestamp. Training shuffles timestamps. Evaluation keeps chronological order. The two feature-expanding baselines, ModernTCN and iTransformer, process smaller groups within a timestamp to limit memory use.
+Each TransAlpha batch contains all eligible stocks at **one** timestamp. Training shuffles timestamps. Evaluation keeps chronological order. ModernTCN and iTransformer use `--chunk-size` to limit feature expansion within a timestamp. Evaluation moves scores to CPU one timestamp at a time and stores no duplicate features or returns.
 
 | Statistic | Calculation |
 | --- | --- |
@@ -184,23 +225,26 @@ Each TransAlpha batch contains all eligible stocks at **one** timestamp. Trainin
 | Coverage | Observation, day, interval and valid correlation counts. Undefined statistics appear as `null`. |
 
 <details>
-<summary><b>Optional portfolio simulation</b> · Only for verified non-overlapping one-bar returns</summary>
+<summary><b>Portfolio simulation</b> · Confirm the return horizon first</summary>
 
-Neighboring forward labels can overlap. Compounding them as consecutive investments would double-count exposure. The forecasting commands therefore omit portfolio metrics by default. Use this option only after confirming the raw returns cover a single bar.
+The preprocessed labels can overlap. The package requires a verified, fixed number of trading bars per forward return. The horizon must divide the number of bars in a session. If the label horizon varies or is unknown, stop at forecast evaluation.
+
+For a dataset that **really has one-bar returns**, run the following after the study above.
 
 ```bash
-transalpha evaluate --checkpoint runs/csi300/transalpha/best.pt \
-  --one-bar-returns --cost-bps 5 --annual-days 242 --risk-free 0.02 \
-  --out runs/portfolio
+scripts/backtest.sh --config experiment.json --horizon-bars 1 \
+  --cost-bps 5 --annual-days 242 --risk-free 0.02
 ```
 
-At every timestamp, stocks strictly above and below the median score share equal weights within their side. The long and short sides have exposures of +0.5 and −0.5. Median ties stay flat. A missing side puts the portfolio in cash. Costs apply to absolute changes in target weights including entry and final liquidation. Turnover is half that traded amount.
+The backtest reads saved scores and matches them to original returns in the preprocessed test split. It spaces entries by at least the specified horizon. It writes `backtest.json` and `portfolio.csv.gz` alongside the evaluation metrics. At every rebalance, stocks strictly above and below the median score share equal weights within their side. The long and short sides have exposures of +0.5 and −0.5. Median ties stay flat. A missing side puts the portfolio in cash. Costs apply to absolute changes in target weights including entry and final liquidation. Turnover is half that traded amount.
 
-The simulator compounds net bar returns within each day. Annual return is the daily arithmetic mean times annual trading days. Sharpe uses daily excess returns over cash. Information ratio uses active daily returns against the equal-weight universe. Both ratios scale by the square root of annual trading days. Maximum drawdown starts from unit wealth and uses daily closes. This simplified simulation excludes market impact, borrow fees and weight drift.
+The simulator groups net holding-period returns by entry date and compounds them within each day. Annual return is the daily arithmetic mean times annual trading days. Sharpe uses daily excess returns over cash. Information ratio uses active daily returns against the equal-weight universe. Both ratios scale by the square root of annual trading days. Maximum drawdown starts from unit wealth and uses daily closes. This simplified simulation excludes market impact, borrow fees and weight drift.
 
 </details>
 
 ### 🛠️ Development
+
+`models/` contains the architectures. The [CLI](srcs/cli.py) dispatches to [tuning](srcs/tune.py), [training](srcs/train.py), [evaluation](srcs/evaluate.py), [backtesting](srcs/backtest.py) and [plotting](srcs/plot.py). The historical implementation remains separate in [legacy/](legacy/README.md).
 
 ```bash
 python -m pip install -e ".[test,plots]"

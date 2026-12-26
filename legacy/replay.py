@@ -10,14 +10,14 @@ import numpy as np
 import pandas as pd
 import torch
 from historical_metrics import measure
+from transalpha.config import DEFAULTS, configure, data_root
+from transalpha.data import features, split_file
+from transalpha.models import MODELS, VARIANTS, build
+from transalpha.models.itransformer import FeatureMixing
 from transalpha_no_csd import TransAlpha_No_CSD
 from transalpha_no_temporal import AdaptiveCSD, TransAlpha_No_TAG
 
-from transalpha.data import data_root, features, split_file
-from transalpha.engine import PROFILES, configure
-from transalpha.models import MODELS, VARIANTS, build
-from transalpha.models.itransformer import FeatureMixing
-
+PROFILES = DEFAULTS["markets"]
 scalar = import_module(
     "numpy._core.multiarray" if hasattr(np, "_core") else "numpy.core.multiarray"
 ).scalar

@@ -7,8 +7,8 @@ import h5py
 import numpy as np
 import pytest
 import torch
-
-from transalpha.data import data_root, split_file
+from transalpha.config import data_root
+from transalpha.data import split_file
 
 torch.set_num_threads(2)
 
@@ -25,8 +25,8 @@ def market():
         for split in ("train", "val", "test"):
             path = split_file(source, split)
             with h5py.File(path, "r") as src, h5py.File(folder / path.name, "x") as dest:
-                times = src["date_15min"][:]
-                first = np.unique(times[:20000])[:32]
+                times = src["date_15min"][:20000]
+                first = np.unique(times)[:32]
                 mask = np.isin(times, first)
                 rows = np.flatnonzero(mask)
                 tickers = src["ticker"][rows]
@@ -35,5 +35,7 @@ def market():
                 assert len(covered) >= 2 and len(first) == 32
                 chosen = rows[np.isin(tickers, covered)]
                 for key in ("ticker", "date_15min", "original_returns", "x", "y"):
-                    dest[key] = src[key][chosen]
+                    dest.create_dataset(
+                        key, data=src[key][chosen], compression="gzip" if key == "x" else None
+                    )
         yield Path(temp)

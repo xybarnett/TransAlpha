@@ -200,6 +200,15 @@ cython_debug/
 *.log
 /outputs/
 /results/
-/checkpoints/
 *.csv
 *.csv.gz
+
+# Show the output layout in a fresh checkout without tracking experiment files.
+/metrics/*
+/predictions/*
+/plots/*
+/checkpoints/*
+!/metrics/.gitkeep
+!/predictions/.gitkeep
+!/plots/.gitkeep
+!/checkpoints/.gitkeep
