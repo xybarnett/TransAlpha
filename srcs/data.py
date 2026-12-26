@@ -122,6 +122,7 @@ class Panel:
             raise ValueError("Duplicate (timestamp, ticker) rows")
         if len(grid) < history:
             raise ValueError(f"Split shorter than the {history}-bar history")
+        self.row_index = grid
         self.grid = np.lib.stride_tricks.sliding_window_view(grid, history, axis=0)
         self.valid = self.grid.min(axis=2) >= 0
         self.ends = np.flatnonzero(self.valid.sum(axis=1) >= 2)

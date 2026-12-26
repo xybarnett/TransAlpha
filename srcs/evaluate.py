@@ -78,6 +78,9 @@ def evaluate(run, cfg, data, checkpoint=None, explicit=()):
     summary = run.metrics / "evaluation.json"
     times = run.metrics / "intervals.csv.gz"
     test = split_file(run.inputs(data), "test")
+    config = run.metrics / "config.json"
+    if config.exists() and json.loads(config.read_text(encoding="utf8")) != conf:
+        raise ValueError("Checkpoint settings differ from the existing run configuration")
     with Panel(test, dataset=conf["dataset"], include_returns=False) as panel:
         check_order(conf["validation_end"], panel, conf["features"])
         reserve(summary, times, run.predictions)
@@ -88,6 +91,8 @@ def evaluate(run, cfg, data, checkpoint=None, explicit=()):
             temp.replace(run.predictions)
         finally:
             temp.unlink(missing_ok=True)
+    if not config.exists():
+        write_json(config, conf)
     report = {**run.identity, "epoch": saved["epoch"], **summarize(intervals)}
     intervals.to_csv(times)
     write_json(summary, report)

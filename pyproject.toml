@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "transalpha"
-version = "0.3.0"
+version = "0.4.0"
 description = "Cross-sectional intraday forecasting experiments for TransAlpha (IJCAI 2026)"
 authors = [{name = "Xiao Yang"}]
 license = "MIT"
@@ -15,6 +15,7 @@ dependencies = ["numpy>=1.26", "torch>=2.6", "h5py>=3.10", "scipy>=1.11", "panda
 [project.optional-dependencies]
 test = ["pytest>=8"]
 plots = ["matplotlib>=3.8"]
+portfolio = ["cvxpy>=1.6", "clarabel>=0.9"]
 
 [project.urls]
 Repository = "https://github.com/xybarnett/TransAlpha"

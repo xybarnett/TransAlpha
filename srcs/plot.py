@@ -113,12 +113,17 @@ def result_table(frame, settings, path):
         align="left",
     )
     begin, end = settings["test_period"]
+    sample = (
+        f"Mean of {len(settings['seeds'])} seeds"
+        if "seeds" in settings
+        else f"Seed {settings['seed']}"
+    )
     period = f"{pd.Timestamp(begin):%b %Y} – {pd.Timestamp(end):%b %Y}"
     text(
         0.15,
         -2.33,
         f"{period}    ·    {settings['rows']:,} predictions    ·    {settings['intervals']:,} cross sections    ·    "
-        f"{settings['days']} days    ·    Seed {settings['seed']}",
+        f"{settings['days']} days    ·    {sample}",
         SLATE,
         size=11,
         align="left",
@@ -150,7 +155,7 @@ def result_table(frame, settings, path):
         0.15,
         n + 0.56,
         f"{settings['horizon_bars']}-bar horizon    ·    {settings['cost_bps']:g} bps {fees}    ·    "
-        f"{settings['annual_days']} trading days per year",
+        f"{settings['annual_days']} trading days per year    ·    Label overlap could inflate returns",
         SLATE,
         size=10,
         align="left",
@@ -233,21 +238,112 @@ def plot(run, models):
     tree = run.plots / "dendrogram.pdf"
     csv = run.comparison
     reserve(heat, tree, heat.with_suffix(".png"), tree.with_suffix(".png"), csv)
+    corr = comparison([Run(run.root, run.market, model, run.seed) for model in models])
+    draw_correlations(corr, models, run.market, heat, tree)
+    pd.DataFrame(corr, index=models, columns=models).to_csv(csv)
+    print(f"Saved {heat} and {tree} in PDF and PNG formats")
+
+
+def comparison(items, reference=None):
     with ExitStack() as stack:
         sources = []
-        for model in models:
-            item = Run(run.root, run.market, model, run.seed)
+        for item in items:
             h = stack.enter_context(h5py.File(item.predictions))
             if any(h.attrs[k] != v for k, v in item.identity.items()):
-                raise ValueError(f"Prediction identity mismatch for {model}")
+                raise ValueError(f"Prediction identity mismatch for {item.model}")
             sources.append(h)
-        corr = correlations(sources)
+        if reference is not None:
+            for key in ("time", "ticker", "offset", "symbol"):
+                if not np.array_equal(reference[key][:], sources[0][key][:]):
+                    raise ValueError(f"Mismatched {key} between seeds")
+        return correlations(sources)
+
+
+def draw_correlations(corr, models, market, heat, tree):
     distance = 1 - corr
     np.fill_diagonal(distance, 0)
     z = linkage(squareform(distance, checks=False), method="average")
-    title = _market(run.market)
+    title = _market(market)
     labels = [LABELS.get(model, model) for model in models]
     order = _tree(z, labels, title, tree)
     _heatmap(corr[np.ix_(order, order)], [labels[i] for i in order], title, heat)
-    pd.DataFrame(corr, index=models, columns=models).to_csv(csv)
-    print(f"Saved {heat} and {tree} in PDF and PNG formats")
+
+
+def _curve(ax, panel, name, compact):
+    from matplotlib.dates import AutoDateLocator, ConciseDateFormatter
+    from matplotlib.ticker import MaxNLocator, PercentFormatter
+
+    ax.set_title(LABELS.get(name, name), loc="left", color=NAVY, weight="bold", pad=9)
+    for method, label, color in (
+        ("equal", "Equal weight", "#435CAF"),
+        ("optimized", "CVXPY", JADE),
+    ):
+        data = panel[panel.strategy == method].pivot(
+            index="date", columns="seed", values="cumulative_pnl"
+        )
+        dates = pd.to_datetime(data.index, format="%Y%m%d")
+        if not compact:
+            ax.fill_between(
+                dates, data.min(axis=1), data.max(axis=1), color=color, alpha=0.11, lw=0
+            )
+        ax.plot(dates, data.mean(axis=1), color=color, label=label, lw=1.5 if compact else 2)
+    ax.axhline(0, color=SLATE, lw=0.7, zorder=0)
+    if dates[0].year == dates[-1].year and (dates[-1] - dates[0]).days >= 240:
+        ticks = dates[np.linspace(0, len(dates) - 1, 4 if compact else 7, dtype=int)]
+        ax.set_xticks(ticks, ticks.strftime("%b"))
+    else:
+        locator = AutoDateLocator(minticks=2, maxticks=4 if compact else 9)
+        ax.xaxis.set_major_locator(locator)
+        ax.xaxis.set_major_formatter(ConciseDateFormatter(locator, show_offset=False))
+    ax.yaxis.set_major_formatter(PercentFormatter(1, decimals=0))
+    ax.yaxis.set_major_locator(MaxNLocator(4 if compact else 6))
+    ax.spines[:].set_visible(False)
+    ax.grid(axis="y", color="#dce6ee", lw=0.6)
+    ax.tick_params(length=0, colors=SLATE, pad=5, labelsize=9 if compact else 10)
+    ax.margins(x=0.01)
+
+
+def draw_pnl(daily, main, settings, plots):
+    """Compound each seed independently, then show the arithmetic mean by date."""
+    folder = plots / "pnl"
+    folder.mkdir()
+    market = _market(settings["market"])
+    n = len(settings["seeds"])
+    begin, end = settings["test_period"]
+    period = f"{pd.Timestamp(begin):%b %Y} – {pd.Timestamp(end):%b %Y}"
+    sample = f"{n} seeds" if n > 1 else "1 seed"
+    title = f"{market}   /   Simulated net P&L   ·   {period}   ·   {sample}"
+    for model, panel in daily.groupby("model", sort=False):
+        fig = _figure(8, 4)
+        ax = fig.subplots()
+        _curve(ax, panel, model, False)
+        fig.suptitle(title, color=NAVY, weight="bold", fontsize=14)
+        ax.set_xlabel(
+            "Mean and range across seeds. Overlapping returns could inflate compounded P&L.",
+            color=SLATE,
+            fontsize=9,
+        )
+        ax.legend(frameon=False, loc="upper left", ncols=2)
+        _save(fig, folder / f"{model}.pdf")
+
+    cols = min(4, len(main))
+    rows = (len(main) + cols - 1) // cols
+    fig = _figure(max(9, cols * 3.7), 1.2 + rows * 2.35)
+    axes = fig.subplots(rows, cols, squeeze=False)
+    for ax, model in zip(axes.flat, main):
+        _curve(ax, daily[daily.model == model], model, True)
+    for ax in list(axes.flat)[len(main) :]:
+        ax.set_axis_off()
+    fig.suptitle(title, color=NAVY, weight="bold", fontsize=15)
+    handles, labels = axes[0, 0].get_legend_handles_labels()
+    fig.legend(
+        handles,
+        labels,
+        loc="outside lower center",
+        ncols=2,
+        frameon=False,
+        title="50% long  /  50% short    ·    Independent scales    ·    Label overlap could inflate compounded P&L",
+        title_fontsize=10,
+        fontsize=12,
+    )
+    _save(fig, plots / "pnl.pdf")

@@ -102,6 +102,10 @@ class Run:
         return self.root / "predictions" / self.key / "scores.h5"
 
     @property
+    def weights(self):
+        return self.root / "weights" / self.key / "weights.h5"
+
+    @property
     def tables(self):
         return self.root / "metrics" / self.market / f"seed-{self.seed}"
 

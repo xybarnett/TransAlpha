@@ -26,7 +26,9 @@ def tune(run, cfg, directory):
                 f"Trial {len(trials) + 1} | lr={rate}, weight decay={decay if decay is not None else 'profile'}"
             )
             trials.append(fit(run, cfg, panels, rate, decay, save=False))
-    trials.sort(key=lambda trial: trial["validation_mse"])
+    trials.sort(
+        key=lambda trial: (trial["validation_rank_ic"], trial["validation_ic"]), reverse=True
+    )
     write_json(destination, {**run.identity, "trials": trials, "training": cfg["training"]})
     best = trials[0]
     print(f"Best lr={best['lr']}, weight decay={best['weight_decay']} → {destination}")

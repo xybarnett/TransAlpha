@@ -11,7 +11,7 @@ from .data import Panel, split_file
 from .metrics import ratio
 
 
-def returns(panel, scores, horizon, cost_bps, cost_mode):
+def returns(panel, scores, horizon, cost_bps, cost_mode, *, optimizer=None, weights=None):
     """Rebalance one cross section at a time. Missing names have zero weight."""
     if not np.array_equal(panel.labels, scores["time"].asstr()[:]) or not np.array_equal(
         panel.symbols, scores["ticker"].asstr()[:]
@@ -31,14 +31,21 @@ def returns(panel, scores, horizon, cost_bps, cost_mode):
         ids = symbols[selection]
         if not np.array_equal(ids, np.flatnonzero(panel.valid[end])):
             raise ValueError(f"Stock coverage changed at {panel.labels[i]}")
-        pred = predictions[selection]
-        realized = panel.returns[panel.grid[end, ids, -1]]
+        pred = predictions[selection].astype(float)
+        if not np.isfinite(pred).all():
+            raise ValueError(f"Nonfinite predictions at {panel.labels[i]}")
         middle = np.median(pred)
-        high, low = pred > middle, pred < middle
+        high, low = np.flatnonzero(pred > middle), np.flatnonzero(pred < middle)
         positions = np.zeros_like(previous)
-        if high.any() and low.any():
-            positions[ids[high]] = 0.5 / high.sum()
-            positions[ids[low]] = -0.5 / low.sum()
+        if len(high) and len(low):
+            if optimizer is None:
+                positions[ids[high]] = 0.5 / len(high)
+                positions[ids[low]] = -0.5 / len(low)
+            else:
+                positions = optimizer(pred, ids, previous, high, low, i)
+        if weights is not None:
+            weights[i] = positions
+        realized = panel.returns[panel.grid[end, ids, -1]]
         gross = positions[ids] @ realized
         traded = np.abs(positions - previous).sum()
         # A reversal closes the old side and opens the new side. Count only
@@ -88,9 +95,7 @@ def validate_options(options, dataset):
 
 def backtest(run, cfg, data):
     options = cfg["backtest"]
-    dest = run.metrics / "backtest.json"
-    intervals = run.metrics / "portfolio.csv.gz"
-    reserve(dest, intervals)
+    reserve(run.metrics / "backtest.json", run.metrics / "portfolio.csv.gz")
     with h5py.File(run.predictions) as scores:
         if any(scores.attrs[k] != v for k, v in run.identity.items()):
             raise ValueError("Prediction identity differs from requested run")
@@ -102,12 +107,28 @@ def backtest(run, cfg, data):
             pnl = returns(
                 panel, scores, options["horizon_bars"], options["cost_bps"], options["cost_mode"]
             )
+    save_backtest(run, options, epoch, pnl)
+
+
+def save_backtest(run, options, epoch, pnl, *, reuse=False, optimization=None):
+    dest = run.metrics / ("backtest.json" if optimization is None else "optimized.json")
+    intervals = run.metrics / ("portfolio.csv.gz" if optimization is None else "optimized.csv.gz")
     report = {
         **run.identity,
         "epoch": epoch,
         **options,
         **summarize(pnl, options["annual_days"], options["risk_free"]),
     }
+    if optimization is not None:
+        report["optimization"] = optimization
+    if reuse and dest.is_file() and intervals.is_file():
+        saved = json.loads(dest.read_text(encoding="utf8"))
+        if saved != report:
+            raise ValueError(
+                "Existing backtest differs. Match its settings or select another --out."
+            )
+        return
+    reserve(dest, intervals)
     pnl.to_csv(intervals)
     write_json(dest, report)
     print(json.dumps(report, indent=2))

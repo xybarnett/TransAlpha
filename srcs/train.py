@@ -1,4 +1,4 @@
-"""Fit one configuration and select the minimum validation MSE."""
+"""Fit one configuration and select by mean validation Rank IC, then IC."""
 
 import json
 from contextlib import contextmanager
@@ -57,15 +57,16 @@ def forecasts(net, panel, device, chunk_size):
 
 
 def validate(net, panel, device, chunk_size):
-    total = count = rank_sum = valid = 0
-    for prediction, target in forecasts(net, panel, device, chunk_size):
-        total += np.square(prediction - target, dtype=np.float64).sum()
-        count += len(target)
-        _, rank = correlations(prediction, target)
-        if np.isfinite(rank):
-            rank_sum += rank
-            valid += 1
-    return float(total / count), float(rank_sum / valid) if valid else None
+    """Use the same per-timestamp correlations and valid-bar convention as evaluation."""
+    values = [
+        correlations(pred, target) for pred, target in forecasts(net, panel, device, chunk_size)
+    ]
+    if not np.isfinite(values).any(axis=0).all():
+        raise ValueError(
+            "No valid validation correlations. Inspect predictions and target variation."
+        )
+    ic, rank_ic = np.nanmean(values, axis=0)
+    return float(rank_ic), float(ic)
 
 
 def train_epoch(net, panel, optimizer, device, model, options, weights):
@@ -143,6 +144,7 @@ def fit(run, cfg, panels, lr=None, decay=None, *, save=True):
         "optimizer": params,
         "dataset": cfg["dataset"],
         "training": options,
+        "selection": ["validation_rank_ic", "validation_ic"],
         "validation_end": str(val.times[-1]),
         "device": str(device),
         "threads": torch.get_num_threads(),
@@ -157,15 +159,16 @@ def fit(run, cfg, panels, lr=None, decay=None, *, save=True):
         f"{run.model} / {run.market} on {device} | {len(train)} train, {len(val)} validation timestamps",
         flush=True,
     )
-    best = reference = float("inf")
+    reference = float("-inf")
+    best = (reference, reference)
     stale = 0
     for epoch in range(1, options["epochs"] + 1):
         value = train_epoch(net, train, opt, device, run.model, options, cfg["loss"])
-        mse, rank = validate(net, val, device, options["chunk_size"])
+        rank, ic = validate(net, val, device, options["chunk_size"])
         record = dict(
             epoch=epoch,
             train_loss=value,
-            validation_mse=mse,
+            validation_ic=ic,
             validation_rank_ic=rank,
             lr=opt.param_groups[0]["lr"],
         )
@@ -174,8 +177,8 @@ def fit(run, cfg, panels, lr=None, decay=None, *, save=True):
         if save:
             with history.open("a", encoding="utf8") as log:
                 print(line, file=log)
-        if mse < best:
-            best = mse
+        if (rank, ic) > best:
+            best = (rank, ic)
             best_epoch = epoch
             if save:
                 temp = run.checkpoint.with_suffix(".tmp")
@@ -186,9 +189,9 @@ def fit(run, cfg, panels, lr=None, decay=None, *, save=True):
                     temp,
                 )
                 temp.replace(run.checkpoint)
-        if mse < reference - options["min_delta"]:
+        if rank > reference + options["min_delta"]:
             stale = 0
-            reference = mse
+            reference = rank
         else:
             stale += 1
             if stale >= options["patience"]:
@@ -198,7 +201,8 @@ def fit(run, cfg, panels, lr=None, decay=None, *, save=True):
     return dict(
         lr=params["learning_rate"],
         weight_decay=params["weight_decay"],
-        validation_mse=best,
+        validation_rank_ic=best[0],
+        validation_ic=best[1],
         best_epoch=best_epoch,
         epochs_run=epoch,
     )
@@ -211,6 +215,8 @@ def train(run, cfg, directory, *, lr=None, decay=None, use_tuned=False):
         search = json.loads(run.tuning.read_text())
         if any(search[k] != v for k, v in run.identity.items()):
             raise ValueError("Tuning record does not match the requested experiment")
+        if "validation_rank_ic" not in search["trials"][0]:
+            raise ValueError("Repeat tuning with validation Rank IC before using --use-tuned")
         lr = search["trials"][0]["lr"]
         decay = search["trials"][0]["weight_decay"]
     with training_data(directory, cfg) as panels:

@@ -112,14 +112,18 @@ def test_pipeline(market, tmp_path, capsys):
     assert not ta.checkpoint.exists()
     trials = json.loads((ta.metrics / "tuning.json").read_text())["trials"]
     assert len(trials) == 4
-    assert trials[0]["validation_mse"] <= trials[1]["validation_mse"]
+
+    def quality(record):
+        return record["validation_rank_ic"], record["validation_ic"]
+
+    assert trials == sorted(trials, key=quality, reverse=True)
     assert all(t["epochs_run"] == 2 for t in trials)
     main(["train", *train, "--use-tuned"])
     config = json.loads((ta.metrics / "config.json").read_text())
     assert config["optimizer"]["learning_rate"] == trials[0]["lr"]
     assert config["optimizer"]["weight_decay"] == trials[0]["weight_decay"]
     history = [json.loads(row) for row in (ta.metrics / "history.jsonl").read_text().splitlines()]
-    best = min(history, key=lambda record: record["validation_mse"])
+    best = max(history, key=quality)
     main(["evaluate", *root, "--device", "cpu"])
     summary = json.loads((ta.metrics / "evaluation.json").read_text())
     assert summary["epoch"] == best["epoch"]

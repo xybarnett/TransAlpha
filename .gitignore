@@ -200,6 +200,7 @@ cython_debug/
 *.npz
 *.npy
 *.log
+/weights/
 /outputs/
 /results/
 *.csv
@@ -216,6 +217,7 @@ cython_debug/
 !/plots/readme/
 /plots/readme/*
 !/plots/readme/results.png
+!/plots/readme/pnl.png
 !/plots/readme/heatmap.png
 !/plots/readme/dendrogram.png
 !/checkpoints/.gitkeep

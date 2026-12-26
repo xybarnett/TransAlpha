@@ -10,7 +10,7 @@ from .config import Run, settings
 from .data import Panel, check_order, split_file
 from .models import BASELINES, MODELS
 
-TRAINING = ("train", "tune", "run", "ablations")
+TRAINING = ("train", "tune", "run", "ablations", "study")
 
 
 def parser():
@@ -26,23 +26,30 @@ def parser():
         "train": "fit and save the best checkpoint",
         "evaluate": "score the held-out split",
         "backtest": "simulate trades from saved scores",
+        "optimize": "compare CVXPY and equal-weight 50/50 portfolios",
         "plot": "compare saved predictions across models",
         "report": "combine evaluation and backtest metrics into a table",
         "ablations": "fit TransAlpha and remove CSD, TAG and Smart Pooling in turn",
         "run": "train and evaluate in sequence",
+        "study": "fit, evaluate, optimize and summarize three to five independent seeds",
+        "summary": "combine forecast and portfolio metrics from completed seeds",
     }.items():
         p = commands.add_parser(name, help=help_text, argument_default=argparse.SUPPRESS)
         p.add_argument("--config", type=Path, help="partial JSON override")
         p.add_argument("--market", "--profile", help="market segment, e.g. csi300")
-        if name not in ("plot", "report"):
+        if name not in ("plot", "report", "summary"):
             p.add_argument("--data", help="root containing processed/")
         if name == "download":
             p.add_argument("--split", choices=["train", "val", "test"], help="default: all three")
             p.add_argument("--verify-only", action="store_true", help="check local hashes offline")
         if name not in ("config", "download", "check"):
             p.add_argument("--out", help="root for all stage outputs")
-            p.add_argument("--seed", type=int, help="experiment seed and output selector")
-            if name not in ("plot", "report", "ablations"):
+            if name in ("study", "summary"):
+                p.add_argument("--models", choices=MODELS, nargs="+")
+                p.add_argument("--seeds", type=int, nargs="+")
+            else:
+                p.add_argument("--seed", type=int, help="experiment seed and output selector")
+            if name not in ("plot", "report", "ablations", "study", "summary"):
                 p.add_argument("--model", choices=MODELS)
         if name in (*TRAINING, "evaluate"):
             p.add_argument("--device", help="auto, cpu, cuda or cuda:N")
@@ -54,13 +61,19 @@ def parser():
             p.add_argument("--epochs", type=int)
             p.add_argument("--patience", type=int, help="stop after this many non-improving epochs")
             p.add_argument(
-                "--min-delta", type=float, help="validation MSE improvement to reset patience"
+                "--min-delta", type=float, help="validation Rank IC improvement to reset patience"
             )
             p.add_argument(
                 "--purge-bars", type=int, help="remove trailing training and validation timestamps"
             )
             p.add_argument("--clip-norm", type=float)
-            if name == "tune":
+            if name == "study":
+                p.add_argument(
+                    "--from-checkpoints",
+                    action="store_true",
+                    help="use best.pt from --out and skip training",
+                )
+            elif name == "tune":
                 p.add_argument("--rates", type=float, nargs="+")
                 p.add_argument("--weight-decays", type=float, nargs="+")
             else:
@@ -71,7 +84,13 @@ def parser():
                     group.add_argument("--use-tuned", action="store_true")
         if name == "evaluate":
             p.add_argument("--checkpoint", type=Path, help="override automatic best.pt lookup")
-        if name in ("backtest", "ablations"):
+        if name in ("optimize", "study"):
+            p.add_argument("--lookback", type=int, help="past bars for estimating risk")
+            p.add_argument("--risk-aversion", type=float)
+            p.add_argument("--turnover-penalty", type=float)
+            p.add_argument("--max-weight", type=float, help="absolute weight cap per stock")
+            p.add_argument("--variance-floor", type=float)
+        if name in ("backtest", "ablations", "optimize", "study"):
             horizons = p.add_mutually_exclusive_group()
             horizons.add_argument("--horizon-bars", type=int, help="verified fixed return horizon")
             horizons.add_argument(
@@ -96,7 +115,7 @@ def resolve(args):
     )
     cfg = settings(overrides)
     explicit = vars(args).keys() | overrides.get("experiment", {}).keys()
-    for section in ("experiment", "training", "tuning", "backtest"):
+    for section in ("experiment", "training", "tuning", "backtest", "optimization", "study"):
         for key in cfg[section]:
             if hasattr(args, key):
                 cfg[section][key] = getattr(args, key)
@@ -181,6 +200,21 @@ def dispatch(args):
         from .backtest import backtest
 
         backtest(run, cfg, data)
+    elif command in ("study", "summary"):
+        from .study import study, validate_study
+        from .summary import summary
+
+        if "threads" in explicit:
+            cfg["study"]["cpu_threads"] = exp["threads"]
+        validate_study(cfg["study"])
+        if command == "study":
+            study(run, cfg, data, from_checkpoints=getattr(args, "from_checkpoints", False))
+        else:
+            summary(run, cfg["study"]["models"], cfg["study"]["seeds"])
+    elif command == "optimize":
+        from .optimize import optimize
+
+        optimize(run, cfg, data)
     elif command == "ablations":
         from .ablations import ablations
 

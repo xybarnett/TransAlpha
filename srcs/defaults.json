@@ -30,12 +30,23 @@
     ]
   },
   "training": {
-    "epochs": 10,
-    "patience": 3,
-    "min_delta": 0.0,
+    "epochs": 5,
+    "patience": 2,
+    "min_delta": 0.00001,
     "purge_bars": 32,
     "chunk_size": 32,
     "clip_norm": 1.0
+  },
+  "study": {
+    "seeds": [42, 43, 44],
+    "models": [
+      "dlinear", "rlinear", "tide", "gru", "deepar", "tcn", "timesnet",
+      "informer", "autoformer", "patchtst", "pyraformer", "crossformer",
+      "fedformer", "transalpha", "transalpha_no_csd", "transalpha_no_temporal",
+      "transalpha_no_pooling"
+    ],
+    "cpu_models": ["gru", "timesnet"],
+    "cpu_threads": 3
   },
   "tuning": {
     "rates": [
@@ -64,6 +75,13 @@
     "annual_days": 242,
     "risk_free": 0.02,
     "horizon_bars": null
+  },
+  "optimization": {
+    "lookback": 64,
+    "risk_aversion": 250.0,
+    "turnover_penalty": 100.0,
+    "max_weight": 0.01,
+    "variance_floor": 0.05
   },
   "markets": {
     "full_market": {

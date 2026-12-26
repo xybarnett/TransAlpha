@@ -11,7 +11,7 @@ FORECAST = ("ic", "rank_ic", "icir", "rank_icir")
 PORTFOLIO = ("annual_return", "ir", "sharpe", "max_drawdown", "turnover")
 
 
-def _read(run, filename):
+def read_record(run, filename):
     record = json.loads((run.metrics / filename).read_text(encoding="utf8"))
     if any(record[k] != v for k, v in run.identity.items()):
         raise ValueError(f"Experiment identity mismatch in {run.metrics / filename}")
@@ -26,8 +26,8 @@ def results(runs, *, portfolio=True):
     for run in runs:
         if run.model in data:
             raise ValueError(f"Duplicate model {run.model}")
-        evaluation = _read(run, "evaluation.json")
-        config = _read(run, "config.json")
+        evaluation = read_record(run, "evaluation.json")
+        config = read_record(run, "config.json")
         signature = {
             key: evaluation[key] for key in ("market", "seed", "rows", "intervals", "days")
         }
@@ -38,7 +38,7 @@ def results(runs, *, portfolio=True):
         coverage = keys
         row = {k: evaluation[k] for k in ("epoch", *FORECAST)}
         if portfolio:
-            simulation = _read(run, "backtest.json")
+            simulation = read_record(run, "backtest.json")
             if simulation.get("epoch", evaluation["epoch"]) != evaluation["epoch"]:
                 raise ValueError(f"Different checkpoint epochs for {run.model}")
             for key in ("horizon_bars", "cost_bps", "annual_days", "risk_free"):
