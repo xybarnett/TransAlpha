@@ -2,7 +2,9 @@
 
 # Preprocessed panels
 
-The [downloader](../srcs/download.py) resumes interrupted transfers, joins the release parts and checks their SHA-256 hashes. It verifies the three assembled splits and the matching execution file. No raw cross-section files are required.
+## Download and verify
+
+The [downloader](../srcs/download.py) resumes interrupted transfers, joins the release parts and checks their SHA-256 hashes. For the default download it checks all three assembled splits and the execution file. No raw cross-section files are required.
 
 ```bash
 market=csi500  # or csi300
@@ -11,7 +13,24 @@ transalpha download --market "$market" --verify-only
 transalpha check --market "$market"
 ```
 
-Set `TRANSALPHA_DATA` to the parent of `processed/` to use another disk. For the main report from checkpoints, download only `--split test`. Add `--split execution` for the portfolio supplement. The full `check` command requires all three splits.
+Set `TRANSALPHA_DATA` to the parent of `processed/` before running any stage to use another disk. A command-line `--data` overrides it. Interrupted downloads resume in the destination directory. The downloader appends each verified part to a single temporary file and checks the assembled digest before installing the split.
+
+| Task | Minimum input |
+| --- | --- |
+| Read the [tables](../README.md#forecast-metrics) | No downloads. For offline CSVs use the [v0.7.0 results ZIP](results.md#inspect-an-archive). |
+| [Evaluate a checkpoint](../README.md#evaluate-a-released-checkpoint) | Test split and a matching v0.6.0 checkpoint |
+| [Tune or train](guide.md#tune) | Train and validation splits. Add test to evaluate. |
+| [Backtest](guide.md#portfolio-metrics) | Test split, saved scores and matching `execution.h5`. Optimization produces its own weights. |
+
+To check a test-only installation, select the split in both commands.
+
+```bash
+market=csi300
+transalpha download --market "$market" --split test
+transalpha download --market "$market" --split test --verify-only
+```
+
+Without `--split`, `--verify-only` requires all four files. `transalpha check` opens the three splits to validate their structure and chronological order. It does not require execution prices. [All download links](results.md#files) include older releases that still host the current inputs.
 
 ```text
 data/processed/
@@ -36,7 +55,7 @@ The index names identify segments. Coverage follows the surviving observations. 
 
 ## Preprocessing
 
-The original `preprocess.py` read one HDF5 file per 15-minute cross section. The release combines these observations into three ready-to-use splits. No raw files are needed.
+The historical `preprocess.py` and `winser.py` scripts and raw cross sections are private. The following steps summarize that pipeline. Public reproduction starts with the released HDF5 files.
 
 1. Filter by the segment’s ticker list, require positive `STATUS_0` and `TRADE10_0`, and drop missing `CLOSE_1` or nonfinite factors.
 2. Clip each factor to its saved bounds (1st and 99th percentiles), then standardize across stocks at each timestamp.
@@ -59,10 +78,10 @@ Each row represents one stock at one timestamp. The examples below come from the
 Inspect one row with [h5py](https://docs.h5py.org/en/stable/quick.html) without reading the entire factor matrix.
 
 ```python
-from pathlib import Path
 import h5py
+from transalpha.config import data_root
 
-path = next(Path("data/processed/csi500").glob("*_test.h5"))
+path = next((data_root() / "processed/csi300").glob("*_test.h5"))
 with h5py.File(path) as f:
     print(f["x"].shape, f["x"].dtype)
     print(f["date_15min"][0], f["ticker"][0], f["x"][0, :3])
@@ -85,12 +104,13 @@ For example, the 09:45 signal for 000001.SZ on 2 January 2024 used 12.69 at the 
 The three preprocessed splits support training, forecasting and median-spread replay. The default download also installs the matching 2024 execution file. To add just this file to an existing installation, run
 
 ```bash
+market=csi300  # or csi500
 transalpha download --market "$market" --split execution
 ```
 
 The [v0.7.0 assets](https://github.com/xybarnett/TransAlpha/releases/tag/v0.7.0) are named `<market>-execution.h5`. The downloader verifies the SHA-256 digest and saves the selected file as `execution.h5` beside the test split. Keys `time` and `ticker` index time-by-stock arrays `open`, `close` and `traded` (positive volume). The loader checks the grid against the test panel.
 
-The provider CSV stays private. Owners can rebuild the price grid in a separate data directory containing the test split with `scripts/prices.sh --market "$market" --source data/label_insample.csv`. The [builder](../srcs/prices.py) streams the file and checks each matched label. See [portfolio metrics](guide.md#portfolio-metrics) for fills and costs.
+The [builder](../srcs/prices.py) streamed the private provider CSV and checked the returns against the split. Public users only need the derived grid. See [portfolio metrics](guide.md#portfolio-metrics) for fills and costs.
 
 ## Additional markets
 

@@ -4,7 +4,7 @@
 
 [Forecasts](#forecasts) · [Historical spreads](#historical-median-spreads) · [Similarity](#prediction-similarity) · [Files](#files)
 
-Each entry gives the mean and sample SD across five independently trained models with seeds 42–46. **Bold**, ⋆ and † mark the top three values within each column and market. Ties share their best rank. All fits share the same test period, so dispersion describes training variability.
+Each model’s summary gives the mean and sample SD across five independently trained seeds (42–46). **Bold**, ⋆ and † mark the top three values within each column and market. Ties share their best rank. All fits share the same test period, so dispersion describes training variability.
 
 ## Forecasts
 
@@ -85,12 +85,22 @@ For each seed, align scores by stock and timestamp and compute pairwise Pearson 
 ### Inspect an archive
 
 ```bash
-market=csi300  # or csi500
-url=https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0
-curl -fLO "$url/$market-results.zip"
-curl -fLO "$url/SHA256SUMS"
-grep "  $market-results.zip$" SHA256SUMS | sha256sum -c -
-python -m zipfile -e "$market-results.zip" "runs/released-$market"
+(
+  set -euo pipefail
+  market=csi300  # or csi500
+  url=https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0
+  mkdir -p runs
+  mkdir "runs/released-$market"
+  cd "runs/released-$market"
+  curl -fsSLO "$url/SHA256SUMS"
+  files=("$market-results.zip")
+  # files+=("$market-weights.zip")  # optional stock-level weights
+  for file in "${files[@]}"; do
+    curl -fsSLO "$url/$file"
+    awk -v f="$file" '$2 == f' SHA256SUMS | sha256sum -c -
+    python -m zipfile -e "$file" .
+  done
+)
 ```
 
 Under `runs/released-<market>/`, open `historical/<market>/main.csv` and `ablations.csv` for the primary comparison. The same folder contains individual seeds and daily spreads. In `metrics/<market>/seeds-42-43-44-45-46/`, `forecasts.csv` summarizes forecasts and `risk.csv` separates the before-fee and after-fee portfolios. The `checks/` folder contains the per-run verification results. Extract the optional weights ZIP under the same root for the [HDF5 example](guide.md#optimize).

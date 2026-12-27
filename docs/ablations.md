@@ -32,8 +32,6 @@ Each comparison pairs TransAlpha with one change under the same seeds, training 
 
 These tables use the [same median split and daily deduction](results.md#historical-median-spreads) as the main comparison. No model or market name enters the calculation.
 
-These tables describe the original median-spread statistic without name adjustments. Both portfolio sections above use [observed prices](data.md#execution-prices).
-
 ### CSI 300
 
 <picture>

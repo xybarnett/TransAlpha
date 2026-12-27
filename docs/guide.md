@@ -4,13 +4,26 @@
 
 After [installation](../README.md#quick-start), choose [five-seed forecasts](#five-seed-forecasts) and [median spreads](#median-spread-replay), [checkpoint replay](#checkpoint-replay), the [portfolio supplement](#full-study) or the [individual stages](#tune). Run Bash commands from the repository root. Each example uses its own output directory so completed runs stay intact.
 
+## Project layout
+
+| Directory | Contents |
+| --- | --- |
+| [models/](../models/) | Model definitions and registry |
+| [srcs/](../srcs/) | [Defaults](../srcs/defaults.json), [CLI](../srcs/cli.py), data loaders, training, allocation, evaluation and figures |
+| [scripts/](../scripts/) | Bash entry points for the installed package |
+| [legacy/](../legacy/README.md) | Historical replay and median spreads |
+| [tests/](../tests/) | Unit and integration checks |
+| `data/processed/<market>/` | HDF5 splits and optional execution grid |
+
+Use a fresh `--out` root per experiment. Related stages share one root. See [output files](#visualize) for the directory layout.
+
 ## Five-seed forecasts
 
 The study defaults to seeds 42, 43, 44, 45 and 46. Each fit starts independently and uses the same validation rule. Train and evaluate all 14 models and three ablations without portfolio simulation.
 
 ```bash
 market=csi500  # or csi300
-transalpha download --market "$market"
+for split in train val test; do transalpha download --market "$market" --split "$split"; done
 scripts/study.sh --market "$market" --out "runs/forecast-$market" \
   --forecast-only --seeds 42 43 44 45 46 --epochs 5 --patience 2
 ```
@@ -18,6 +31,7 @@ scripts/study.sh --market "$market" --out "runs/forecast-$market" \
 **Extend an existing study.** If seeds 42–44 already have predictions and metrics in `runs/study-$market`, run the following command instead. It reuses those runs and trains only seeds 45 and 46. Use the same data, settings and model list. A checkpoints ZIP alone requires [replay](#checkpoint-replay) first.
 
 ```bash
+market=csi500
 scripts/study.sh --market "$market" --out "runs/study-$market" \
   --forecast-only --seeds 42 43 44 45 46 --reuse-seeds 42 43 44
 ```
@@ -33,6 +47,7 @@ For five completed seeds, use `scripts/summary.sh --market "$market" --out "runs
 After the forecast study, run the original calculation from the repository root. It uses the saved predictions and the test split. No price grid or private archive is required.
 
 ```bash
+market=csi500  # match the preceding forecast study
 scripts/replay_spreads.sh --market "$market" --study "runs/forecast-$market" \
   --out "runs/spreads-$market"
 ```
@@ -55,20 +70,27 @@ Read `main.csv` and `ablations.csv` for means and sample SDs across seeds. `per_
 Use the 85 checkpoints for your market and download only the test split. For a smaller comparison, append `--models gru transalpha` to **both** commands that take a model list.
 
 ```bash
-market=csi500  # or csi300
-out="runs/replay-$market"
-transalpha download --market "$market" --split test
-base=https://github.com/xybarnett/TransAlpha/releases/download/v0.6.0
-curl -fL -o "$market-checkpoints.zip" "$base/$market-checkpoints.zip"
-python -m zipfile -e "$market-checkpoints.zip" "$out"
-scripts/study.sh --market "$market" --out "$out" --from-checkpoints \
-  --forecast-only --seeds 42 43 44 45 46
-scripts/replay_spreads.sh --market "$market" --study "$out" --out "runs/replay-spreads-$market"
+(
+  set -euo pipefail
+  market=csi500  # or csi300
+  out="runs/replay-$market"
+  mkdir -p runs
+  mkdir "$out"
+  transalpha download --market "$market" --split test
+  base=https://github.com/xybarnett/TransAlpha/releases/download/v0.6.0
+  file="$market-checkpoints.zip"
+  curl -fsSL "$base/$file" -o "$out/$file"
+  (cd "$out" && curl -fsSL "$base/SHA256SUMS" | awk -v f="$file" '$2 == f' | sha256sum -c -)
+  python -m zipfile -e "$out/$file" "$out"
+  scripts/study.sh --market "$market" --out "$out" --from-checkpoints \
+    --forecast-only --seeds 42 43 44 45 46
+  scripts/replay_spreads.sh --market "$market" --study "$out" --out "runs/replay-spreads-$market"
+)
 ```
 
 Keep the results archive separate from this output directory. The script reads `checkpoints/<market>/<model>/seed-<seed>/best.pt`, then creates fresh predictions, forecast metrics and figures. Small numerical differences can occur across devices.
 
-To include both portfolios, download [execution prices](data.md#execution-prices) with `transalpha download --market "$market" --split execution` and omit `--forecast-only` when replaying the checkpoints in a fresh output directory.
+For both portfolios, add `transalpha download --market "$market" --split execution` immediately after the test download and omit `--forecast-only`. For just one checkpoint, follow the [quick start](../README.md#evaluate-a-released-checkpoint).
 
 ## Full study
 
@@ -91,9 +113,21 @@ The [study](../srcs/study.py) fits 14 models and three ablations per seed using 
 - The released studies use CPU for GRU and TimesNet and CUDA for the rest. `--device auto` falls back to CPU. Override with `--device cpu`, `cuda:0` or another visible GPU. Set `--threads` to control CPU parallelism.
 - Inspect defaults with `transalpha config`. Pass a partial JSON override with `--config`. `TRANSALPHA_DATA` overrides the configured data directory and explicit command-line options take precedence. Each stage supports `--help`.
 
+## Released settings
+
+The v0.7.0 results preserve `config.json` and `history.jsonl` under `metrics/<market>/<model>/seed-<n>/`. For each of 170 runs the recorded optimizer and architecture agree with [the profiles](../srcs/defaults.json) and the selected epoch matches its v0.6.0 checkpoint. All fits used Adam, at most five epochs, patience two and a 32-bar exclusion at the end of training and validation. Completed fits lasted three to five epochs.
+
+| Profile | Width | Dropout | Initial LR | Weight decay | LR multiplier per epoch |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| TransAlpha and variants, CSI 300 | 64 | 0.5 | 0.001 | 0 | 0.95 |
+| TransAlpha and variants, CSI 500 | 128 | 0.5 | 0.00003 | 0.000001 | 0.96 |
+| 13 baselines, both markets | Model-specific | Model-specific | 0.001 | 0 | 0.95 |
+
+[Parameter resolution](../srcs/train.py) uses the `baselines` section for each baseline architecture and `baseline_optimizer` for their common optimizer. The public [study runner](../srcs/study.py) passes the fixed profiles directly to training. No per-model search histories are distributed. The optional grid below illustrates a new experiment.
+
 ## Tune
 
-Choose a model with `transalpha models`. The next blocks share the same Bash variables. They demonstrate a separate experiment on all three [splits](data.md).
+Choose a model with `transalpha models`. Run the Tune, Train, Evaluate, Ablate and Optimize blocks in the same Bash session. They share the variables defined here. They demonstrate a separate experiment on all three [splits](data.md).
 
 ```bash
 market=csi500
@@ -113,13 +147,13 @@ scripts/tune.sh "${run[@]}" "${fit[@]}" \
 scripts/train.sh "${run[@]}" "${fit[@]}" --use-tuned
 ```
 
-Omit `--use-tuned` to use the market profile or supply `--lr` and `--weight-decay`. [Training](../srcs/train.py) shuffles timestamps, keeping eligible stocks from the same time together. The hybrid TransAlpha loss combines a tail ranking margin, Huber error, a correlation term, an IC–Rank IC interaction and a penalty on the prediction norm.
+Omit `--use-tuned` to use the fixed profile or supply `--lr` and `--weight-decay`. [Training](../srcs/train.py) shuffles timestamps, keeping eligible stocks from the same time together. The hybrid TransAlpha loss combines a tail ranking margin, Huber error, a correlation term, an IC–Rank IC interaction and a penalty on the prediction norm.
 
 Validation runs after every epoch. A Rank IC improvement greater than 0.00001 resets patience. Two consecutive epochs without that improvement stop training, with a five-epoch maximum. Checkpoint selection always retains the highest observed Rank IC, even when a small improvement does not reset patience. IC breaks ties. Inspect `config.json` and `history.jsonl` alongside the metrics.
 
 ### Forward pass
 
-The [architecture figure](../README.md#model-and-training) follows [Section 3 and Algorithm 1](https://www.ijcai.org/proceedings/2026/0580.pdf#page=3) and the [current model](../models/transalpha.py). At a decision time, $N$ eligible stocks provide $L=16$ bars of $D=400$ factors. Hidden width $d$ is 64 for CSI 300 and 128 for CSI 500.
+The [architecture figure](../README.md#transalpha-architecture) follows [Section 3 and Algorithm 1](https://www.ijcai.org/proceedings/2026/0580.pdf#page=3) and the [current model](../models/transalpha.py). At a decision time, $N$ eligible stocks provide $L=16$ bars of $D=400$ factors. Hidden width $d$ is 64 for CSI 300 and 128 for CSI 500.
 
 1. **Cross-sectional denoising** computes a mean across stocks at each lag and factor. A learned factor scale applies to residuals above the absolute threshold. Smaller residuals pass through unchanged. A second scale acts on the market mean.
 2. **Temporal attention gating** projects each factor vector to $d$ channels. Each stock gets a scalar score per bar. A softmax over time gives weights summing to one. The weight multiplies all channels at that bar.
@@ -210,9 +244,10 @@ Conventional √242 scaling assumes uncorrelated daily returns. See [Sharpe’s 
 ### Check the results
 
 ```bash
-# After optimizing a single seed with the example settings
-scripts/verify.sh "${run[@]}" "${fees[@]}"
-# After the complete five-seed study
+market=csi500
+# After the single-seed optimization above
+scripts/verify.sh --market "$market" --model transalpha --seed 42 --out "runs/tuned-$market"
+# After the full study in this guide. Use runs/full-$market for the README example.
 scripts/summary.sh --verify-only --market "$market" --out "runs/study-$market"
 ```
 
@@ -223,6 +258,7 @@ The [run verifier](../srcs/verify.py) checks scores and target alignment, compar
 The five-seed study generates forecast tables and similarity plots. The full study adds separate before-fee and after-fee portfolio charts. Each line averages the five seed wealth paths after compounding. For a subset in a completed full study, compare the two portfolio rules separately.
 
 ```bash
+market=csi500
 out="runs/study-$market"
 compare=(--market "$market" --seed 42 --out "$out" --models gru tcn transalpha)
 scripts/report.sh "${compare[@]}" --strategy equal
@@ -249,4 +285,4 @@ python -m pip install -e ".[test,plots,portfolio]"
 python -m pytest -q
 ```
 
-Integration tests use unchanged observations from two training days, two validation days and three test days in CSI 300. They skip when those files are absent. See [legacy replay](../legacy/README.md) for the historical pipeline. The [MIT license](../LICENSE) covers the code.
+For the full suite, download all CSI 300 files including execution prices. The private archive test skips without the historical prediction file. Integration tests use unchanged observations from two training days, two validation days and three test days in CSI 300. They skip when those files are absent. See [legacy replay](../legacy/README.md) for the historical pipeline. The [MIT license](../LICENSE) covers the code.

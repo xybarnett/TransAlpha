@@ -78,4 +78,4 @@ Both methods pay 10 bp on closed exposure, including terminal liquidation where 
   <img src="../plots/readme/csi500/pnl_optimized.png" width="910" alt="CSI 500 daily cumulative net returns for all models using CVXPY">
 </picture>
 
-The [release archives](results.md#files) include per-model curves with the seed range and the underlying daily series. These are hypothetical trading accounts with the [execution assumptions described in the guide](guide.md#portfolio-metrics).
+In the [results ZIP](results.md#inspect-an-archive), open `plots/<market>/seeds-42-43-44-45-46/pnl/<model>.pdf` for both net curves and the range across seeds. The underlying daily series are in `metrics/<market>/seeds-42-43-44-45-46/daily_pnl.csv.gz`. These are hypothetical trading accounts with the [execution assumptions described in the guide](guide.md#portfolio-metrics).
