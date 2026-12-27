@@ -69,15 +69,19 @@ def mean_paths(daily, models, strategy, *, gross=False):
     return paths.T.groupby(level="model").mean().T[models]
 
 
-def _comparison(paths, settings, strategy, theme, *, gross=False):
+def _comparison(paths, settings, strategy, theme, *, gross=False, selection=None):
     basis = "gross" if gross else "net"
     cost = "Before transaction costs" if gross else fee_label(settings)
     fig = figure(12.5, max(6.95, 2.3 + len(paths.columns) * 0.34), theme)
+    method = STRATEGIES[strategy]
+    if strategy == "optimized" and (kappa := settings.get("optimization", {}).get("l1_penalty")):
+        method += f"   ·   L1 penalty {kappa:g}"
     heading(
         fig,
         theme,
-        f"{market_name(settings['market'])}   /   {STRATEGIES[strategy]}   ·   Cumulative {basis} P&L",
-        f"{paths.index[0]:%b %Y} – {paths.index[-1]:%b %Y}     ·     Mean of {len(settings['seeds'])} daily equity curves     ·     50% long / 50% short",
+        f"{market_name(settings['market'])}   /   {method}   ·   Cumulative {basis} P&L",
+        f"{paths.index[0]:%b %Y} – {paths.index[-1]:%b %Y}     ·     Mean of {len(settings['seeds'])} daily equity curves     ·     50% long / 50% short"
+        + (f"     ·     {selection}" if selection else ""),
     )
     # Anchor the curve at the initial capital immediately before the first fill.
     initial = pd.Timestamp(settings["test_period"][0])

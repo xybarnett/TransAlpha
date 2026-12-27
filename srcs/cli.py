@@ -118,7 +118,14 @@ def parser():
         if name in ("optimize", "study", "verify"):
             p.add_argument("--lookback", type=int, help="past bars for estimating risk")
             p.add_argument("--risk-aversion", type=float)
-            p.add_argument("--turnover-penalty", type=float)
+            p.add_argument(
+                "--turnover-penalty", type=float, help="squared change from the previous target"
+            )
+            p.add_argument(
+                "--l1-penalty",
+                type=float,
+                help="coefficient on half the L1 distance from marked holdings (0 disables)",
+            )
             p.add_argument("--max-weight", type=float, help="absolute weight cap per stock")
             p.add_argument("--variance-floor", type=float)
         if name in ("backtest", "ablations", "optimize", "study", "verify"):

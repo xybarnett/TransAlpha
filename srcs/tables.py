@@ -61,7 +61,15 @@ def _format(key, value):
 
 
 def result_table(
-    frame, settings, path, *, strategy="equal", ablation=False, seed_scores=None, gross=False
+    frame,
+    settings,
+    path,
+    *,
+    strategy="equal",
+    ablation=False,
+    seed_scores=None,
+    gross=False,
+    selection=None,
 ):
     """Rank main comparisons only. Group ablations in a fixed component order."""
     columns, headings = COLUMNS, HEADINGS
@@ -111,6 +119,12 @@ def result_table(
         group = "RISK AND TURNOVER"
         footnote = "Gross and net are cumulative. Risk and AR use net daily returns. Turnover is per rebalance."
 
+    if strategy == "optimized" and seed_scores is None:
+        kappa = settings.get("optimization", {}).get("l1_penalty", 0)
+        if kappa:
+            badge = f"CVXPY   ·   L1 penalty {kappa:g}   ·   50% long / 50% short"
+        if selection:
+            subtitle += f"     ·     {selection}"
     if ablation and seed_scores is not None:
         footnote = "The full model and each ablation use the same seeds. CSD, TAG and SP are removed one at a time."
 

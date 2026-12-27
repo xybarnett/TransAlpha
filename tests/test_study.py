@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 from transalpha.cli import main
 from transalpha.config import DEFAULTS, Run, data_root
-from transalpha.optimize import relative_variance
+from transalpha.optimize import relative_variance, validate_optimizer
 from transalpha.study import validate_study
 from transalpha.summary import collect
 
@@ -53,8 +53,14 @@ def test_constant_moves_do_not_shift_risk_scale():
         np.testing.assert_array_equal(risk[t, ~valid], 1.0)
 
 
-@pytest.mark.parametrize("fee_bps", [0, 10])
-def test_portfolios(priced_market, tmp_path, fee_bps):
+@pytest.mark.parametrize("value", [-1, float("nan"), float("inf")])
+def test_invalid_l1_penalty(value):
+    with pytest.raises(ValueError, match="L1 penalty"):
+        validate_optimizer({**DEFAULTS["optimization"], "l1_penalty": value})
+
+
+@pytest.mark.parametrize("fee_bps,kappa", [(0, 1), (10, 1), (10, 0)])
+def test_portfolios(priced_market, tmp_path, fee_bps, kappa):
     pytest.importorskip("cvxpy")
     root = ["--data", str(priced_market), "--out", str(tmp_path)]
     main(["run", *root, "--epochs", "1", "--purge-bars", "2", "--device", "cpu"])
@@ -63,6 +69,8 @@ def test_portfolios(priced_market, tmp_path, fee_bps):
         main(["optimize", *root, "--horizon-bars", "1"])
     opts = ["--cost-bps", str(fee_bps)]
     main(["backtest", *root, *opts])
+    if not kappa:
+        opts.extend(["--l1-penalty", "0"])
     with pytest.raises(SystemExit):
         main(["optimize", *root, *opts])
     assert not run.weights.exists()
@@ -72,6 +80,7 @@ def test_portfolios(priced_market, tmp_path, fee_bps):
     with h5py.File(run.weights) as weights, h5py.File(run.predictions) as h:
         np.testing.assert_array_equal(weights["time"][:], h["time"][:-1])
         np.testing.assert_array_equal(weights["execution_time"][:], h["time"][1:])
+        assert json.loads(weights.attrs["optimization"])["l1_penalty"] == kappa
         assert not np.allclose(weights["equal"][:], weights["optimized"][:])
     for stem in ("portfolio", "optimized"):
         ledger = pd.read_csv(run.metrics / (stem + ".csv.gz"))
@@ -102,6 +111,10 @@ def test_portfolios(priced_market, tmp_path, fee_bps):
         )
     last = run.metrics / "optimized.json"
     record = json.loads(last.read_text())
+    assert record["optimization"]["l1_penalty"] == kappa
+    # A mismatched penalty must fail even when the fee is unchanged.
+    with pytest.raises(SystemExit):
+        main(["verify", *root, *opts, "--l1-penalty", str(1 - kappa)])
     record["sharpe"] = None
     last.write_text(json.dumps(record))
     with pytest.raises(SystemExit):
@@ -337,3 +350,59 @@ def test_ablations_do_not_rank(monkeypatch, priced_market, tmp_path):
         ["ablations", *args, "--device", "cpu", "--epochs", "1", "--purge-bars", "2", "--portfolio"]
     )
     main(["report", "--models", *VARIANTS, "--out", str(tmp_path)])
+
+
+def test_l1_decisions_use_marked_holdings(priced_market, tmp_path, monkeypatch):
+    """Compare both rules on identical forecasts and reconstruct the second decision."""
+    pytest.importorskip("cvxpy")
+    from transalpha import optimize as module
+
+    args = ["--data", str(priced_market), "--out", str(tmp_path)]
+    main(["run", *args, "--epochs", "1", "--purge-bars", "2", "--device", "cpu"])
+    run = Run(tmp_path, "csi300", "transalpha", 42)
+    saved = []
+    solver = module.allocate
+
+    def inspect(pred, ids, previous, holdings, high, low, index, **kw):
+        params = kw["options"]
+        target = solver(pred, ids, previous, holdings, high, low, index, **kw)
+        other = solver(
+            pred,
+            ids,
+            previous,
+            holdings,
+            high,
+            low,
+            index,
+            risk_by_time=kw["risk_by_time"],
+            options={**params, "l1_penalty": 0.0},
+        )
+        saved.append(
+            (
+                index,
+                holdings.copy(),
+                np.abs(target - holdings).sum(),
+                np.abs(other - holdings).sum(),
+            )
+        )
+        return target
+
+    monkeypatch.setattr(module, "allocate", inspect)
+    main(["optimize", *args, "--max-weight", ".25"])
+    with (
+        h5py.File(run.weights) as weights,
+        h5py.File(priced_market / "processed/csi300/execution.h5") as prices,
+    ):
+        first = weights["optimized"][0].astype(float)
+        i = saved[0][0] + 1
+        assert saved[1][0] == i
+        assert prices["traded"][i].all()
+        marked = first * (prices["close"][i] / prices["open"][i])
+        expected = marked / (1 + (marked - first).sum())
+    np.testing.assert_array_equal(saved[0][1], 0)
+    np.testing.assert_allclose(saved[1][1], expected, atol=1e-9)
+    assert not np.allclose(expected, first)
+    # Conditional on the SAME previous positions and risk, the L1 term cannot
+    # increase L1 distance at the optimum. Realized turnover also depends on fills.
+    assert all(actual <= control + 1e-6 for _, _, actual, control in saved)
+    assert any(actual < control - 1e-4 for _, _, actual, control in saved)

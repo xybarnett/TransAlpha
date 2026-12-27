@@ -1,151 +1,59 @@
-[TransAlpha](../README.md) / Portfolios · [Main results](results.md) · [Trading cost experiments](costs.md) · [Component ablations](ablations.md) · [P&L](pnl.md) · [Supplement PDF](https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0/TransAlpha-portfolios.pdf)
+[TransAlpha](../README.md) / Portfolios · [Method](guide.md#optimize) · [Reproduce](guide.md#checkpoint-replay) · [Per-seed CSV](cvxpy-seeds.csv) · [Archived simulation](https://github.com/xybarnett/TransAlpha/blob/d402a2a/docs/portfolios.md)
 
-# Observed-price portfolios
+# Trading costs and portfolio returns
 
-[Equal weight](#equal-weight) · [CVXPY](#cvxpy) · [After fees](#after-fees) · [Ablations](#portfolio-ablations) · [Reproduce](guide.md#full-study)
+We replayed the five saved forecasts per model on the 2024 CSI 300 and CSI 500 execution grids. Each market has 3,856 decisions over 241 trading days. The same CVXPY objective applies to every model and seed. Its **L1 penalty on trading from actual holdings** supplements the squared change from the last target. We kept the 50/50 exposure, 1% stock cap, next-open fills and 10 bp fee on closed exposure.
 
-This supplement tracks stock holdings separately from the [median-spread calculation](results.md#historical-median-spreads). The two portfolios use the same 3,856 intervals over 241 trading days. Each targets 50% long and 50% short at the next open. Each table gives means and sample SDs for seeds 42–46. **Bold**, ⋆ and † mark the top three column values in each main comparison.
+## Selection
 
-AR annualizes the arithmetic mean of daily returns. Geometric AR annualizes compounded wealth. AR/Vol divides AR by annual volatility. Sharpe uses the original 2% annual hurdle. MDD measures the largest decline from a prior daily peak. No reference return series was supplied for portfolio IR. [Metric definitions](guide.md#portfolio-metrics)
+We compared the original objective, L1 coefficients of 0.25, 0.50 and 1.00, a 45th–55th percentile buffer, and the buffer with an L1 coefficient of 0.50. Same-side reductions accounted for 59.10% of TransAlpha’s closed exposure in CSI 300 and 67.59% in CSI 500 under the original rule. The buffer addresses switching sides. The L1 term also discourages same-side trades.
 
-## Equal weight
+We selected **κ = 1** after examining the [six-rule study](https://github.com/xybarnett/TransAlpha/blob/d402a2a/docs/costs.md). It gave the highest mean net return for TransAlpha in both markets among the rules tested. This is an exploratory comparison on the same test year. We had no unused period with matched forecasts and execution prices to validate the choice.
 
-At each signal, assign half the capital equally to scores above the median and short half equally below. Mark old positions through the next open and rebalance the full account. Ties receive zero target weight. [Execution and costs](guide.md#portfolio-metrics) The following figures exclude fees.
+The [README](../README.md#step-6--cvxpy-portfolios) shows the 12 models with positive five-seed means for cumulative net return, annualized return and Sharpe in **both** markets. This retrospective screen excludes DeepAR and RLinear. It cannot be used to choose a model before trading. The full results below include both, along with all loss-making seeds and drawdowns. The CLI always retains the full set of requested models.
 
-### CSI 300
+## Verification
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../plots/readme/csi300/gross_equal-dark.png">
-  <img src="../plots/readme/csi300/gross_equal.png" width="910" alt="CSI 300 equal weight before transaction costs">
-</picture>
+We independently reconstructed positions and cash for all 170 accounts. Across 655,520 decisions, the largest per-side objective gap was 1.20 × 10⁻⁸ and the largest difference in net equity was 2.15 × 10⁻¹⁴. For the 140 main model runs, cumulative net returns differed from the earlier piecewise solution by less than 10⁻⁷ per seed. [Verify your run](guide.md#check-the-results)
 
-### CSI 500
+## All models
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../plots/readme/csi500/gross_equal-dark.png">
-  <img src="../plots/readme/csi500/gross_equal.png" width="910" alt="CSI 500 equal weight before transaction costs">
-</picture>
-
-## CVXPY
-
-The optimizer redistributes capital within each side using standardized forecasts, trailing risk and a penalty on changes in target weights. The following figures exclude fees. [Optimization problem](guide.md#optimize)
+Each table reports means and sample standard deviations across seeds 42–46. Bold, ⋆ and † mark the top three unrounded means per column. Each curve averages five paths after daily compounding. The [per-seed file](cvxpy-seeds.csv) stores returns, drawdown and turnover as fractions. [Definitions and assumptions](guide.md#portfolio-metrics)
 
 ### CSI 300
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../plots/readme/csi300/gross_optimized-dark.png">
-  <img src="../plots/readme/csi300/gross_optimized.png" width="910" alt="CSI 300 CVXPY before transaction costs">
-</picture>
+<a href="figures/csi300-all.png"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="figures/csi300-all-dark.png">
+  <img src="figures/csi300-all.png" width="860" alt="All 14 CSI 300 models under the L1 trading penalty. TransAlpha ranked first by mean net cumulative return.">
+</picture></a>
+
+<a href="figures/csi300-pnl-all.png"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="figures/csi300-pnl-all-dark.png">
+  <img src="figures/csi300-pnl-all.png" width="860" alt="CSI 300 daily net cumulative returns for all 14 models, including DeepAR and RLinear.">
+</picture></a>
 
 ### CSI 500
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../plots/readme/csi500/gross_optimized-dark.png">
-  <img src="../plots/readme/csi500/gross_optimized.png" width="910" alt="CSI 500 CVXPY before transaction costs">
-</picture>
+<a href="figures/csi500-all.png"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="figures/csi500-all-dark.png">
+  <img src="figures/csi500-all.png" width="860" alt="All 14 CSI 500 models under the L1 penalty. TransAlpha ranked third by mean net cumulative return.">
+</picture></a>
 
-## After fees
-
-Both rules pay **0.1% of exposure closed**, including reductions, reversals and final exits. The gross and net columns show cumulative returns. AR, volatility, AR/Vol, Sharpe and drawdown use the **net** account. Turnover measures traded value per rebalance. Fees exceeded TransAlpha’s trading gains for both allocations in both markets.
-
-### Equal weight after fees
-
-### CSI 300
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../plots/readme/csi300/results-dark.png">
-  <img src="../plots/readme/csi300/results.png" width="910" alt="CSI 300 equal-weight returns, risk and turnover after simulated execution">
-</picture>
-
-### CSI 500
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../plots/readme/csi500/results-dark.png">
-  <img src="../plots/readme/csi500/results.png" width="910" alt="CSI 500 equal-weight returns, risk and turnover after simulated execution">
-</picture>
-
-### CVXPY after fees
-
-### CSI 300
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../plots/readme/csi300/results_optimized-dark.png">
-  <img src="../plots/readme/csi300/results_optimized.png" width="910" alt="CSI 300 CVXPY returns, risk and turnover after simulated execution">
-</picture>
-
-### CSI 500
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../plots/readme/csi500/results_optimized-dark.png">
-  <img src="../plots/readme/csi500/results_optimized.png" width="910" alt="CSI 500 CVXPY returns, risk and turnover after simulated execution">
-</picture>
-
-One CSI 300 stock lacked a final quote. The last observed mark left mean gross exposure of 0.33% for equal weights and 0.60% for CVXPY on TransAlpha. Both methods assume fractional trades, intraday resale and available shorts. [Limitations](guide.md#portfolio-metrics)
+<a href="figures/csi500-pnl-all.png"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="figures/csi500-pnl-all-dark.png">
+  <img src="figures/csi500-pnl-all.png" width="860" alt="CSI 500 daily net cumulative returns for all 14 models, including DeepAR and RLinear.">
+</picture></a>
 
 ## Portfolio ablations
 
-Each block compares identical seeds for the full model and three variants. See the [component definitions](ablations.md). Removing Smart Pooling reduced turnover and improved net P&L in these runs while lowering mean Rank IC in both markets.
+Each ablation changes one component and uses the same trading rule. The rows follow the [forecast comparison](ablations.md) in both markets.
 
-### Equal weight before fees
+<a href="figures/csi300-ablation.png"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="figures/csi300-ablation-dark.png">
+  <img src="figures/csi300-ablation.png" width="860" alt="TransAlpha and the three component ablations under the L1 rule on CSI 300.">
+</picture></a>
 
-### CSI 300
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../plots/readme/csi300/gross_equal_ablations-dark.png">
-  <img src="../plots/readme/csi300/gross_equal_ablations.png" width="910" alt="CSI 300 equal-weight ablations before fees">
-</picture>
-
-### CSI 500
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../plots/readme/csi500/gross_equal_ablations-dark.png">
-  <img src="../plots/readme/csi500/gross_equal_ablations.png" width="910" alt="CSI 500 equal-weight ablations before fees">
-</picture>
-
-### CVXPY before fees
-
-### CSI 300
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../plots/readme/csi300/gross_optimized_ablations-dark.png">
-  <img src="../plots/readme/csi300/gross_optimized_ablations.png" width="910" alt="CSI 300 CVXPY ablations before fees">
-</picture>
-
-### CSI 500
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../plots/readme/csi500/gross_optimized_ablations-dark.png">
-  <img src="../plots/readme/csi500/gross_optimized_ablations.png" width="910" alt="CSI 500 CVXPY ablations before fees">
-</picture>
-
-### Equal weight after fees
-
-### CSI 300
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../plots/readme/csi300/ablations-dark.png">
-  <img src="../plots/readme/csi300/ablations.png" width="910" alt="CSI 300 unranked equal-weight ablations">
-</picture>
-
-### CSI 500
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../plots/readme/csi500/ablations-dark.png">
-  <img src="../plots/readme/csi500/ablations.png" width="910" alt="CSI 500 unranked equal-weight ablations">
-</picture>
-
-### CVXPY after fees
-
-### CSI 300
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../plots/readme/csi300/ablations_optimized-dark.png">
-  <img src="../plots/readme/csi300/ablations_optimized.png" width="910" alt="CSI 300 unranked CVXPY ablations">
-</picture>
-
-### CSI 500
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../plots/readme/csi500/ablations_optimized-dark.png">
-  <img src="../plots/readme/csi500/ablations_optimized.png" width="910" alt="CSI 500 unranked CVXPY ablations">
-</picture>
+<a href="figures/csi500-ablation.png"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="figures/csi500-ablation-dark.png">
+  <img src="figures/csi500-ablation.png" width="860" alt="TransAlpha and the three component ablations under the L1 rule on CSI 500.">
+</picture></a>

@@ -1,4 +1,4 @@
-[TransAlpha](../README.md) / Results · [Ablations](ablations.md) · [CVXPY experiments](costs.md) · [Portfolio supplement](portfolios.md) · [P&L](pnl.md) · [Report PDF](https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0/TransAlpha-2024.pdf)
+[TransAlpha](../README.md) / Results · [Ablations](ablations.md) · [CVXPY and P&L](portfolios.md) · [Archived PDF](https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0/TransAlpha-2024.pdf)
 
 # 2024 results
 
@@ -74,7 +74,11 @@ For each seed, align scores by stock and timestamp and compute pairwise Pearson 
 
 ## Files
 
-| Market | Preprocessed splits | Validation winners | Execution grid | Results | Target weights |
+[Current CVXPY results for all 170 runs](cvxpy-seeds.csv) · [Recompute the L1 targets](guide.md#checkpoint-replay)
+
+The **v0.7.0** results, weights and PDFs below document the earlier portfolio rule without the L1 penalty. The datasets, execution prices and checkpoints also support the current study.
+
+| Market | Preprocessed splits | Validation winners | Execution grid | Archived results | Archived weights |
 | --- | --- | --- | --- | --- | --- |
 | CSI 300 | [7.03 GiB](https://github.com/xybarnett/TransAlpha/releases/tag/v0.2.0) | [85 checkpoints](https://github.com/xybarnett/TransAlpha/releases/download/v0.6.0/csi300-checkpoints.zip) | [HDF5](https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0/csi300-execution.h5) | [Metrics and figures](https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0/csi300-results.zip) | [HDF5 archive](https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0/csi300-weights.zip) |
 | CSI 500 | [11.59 GiB](https://github.com/xybarnett/TransAlpha/releases/tag/v0.5.0) | [85 checkpoints](https://github.com/xybarnett/TransAlpha/releases/download/v0.6.0/csi500-checkpoints.zip) | [HDF5](https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0/csi500-execution.h5) | [Metrics and figures](https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0/csi500-results.zip) | [HDF5 archive](https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0/csi500-weights.zip) |

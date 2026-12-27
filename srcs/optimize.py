@@ -1,13 +1,13 @@
 """Dollar-neutral mean–variance allocation on one cross section at a time."""
 
 import json
-from functools import lru_cache, partial
+from functools import lru_cache
 
 import h5py
 import numpy as np
 import pandas as pd
 
-from .backtest import Execution, ledger, save_backtest, targets, validate_options
+from .backtest import Execution, cross_section, ledger, save_backtest, targets, validate_options
 from .config import reserve
 
 
@@ -24,7 +24,7 @@ def relative_variance(close, lookback, floor):
 
 
 @lru_cache(maxsize=32)
-def _program(n_long, n_short, cap):
+def _program(n_long, n_short, cap, kappa):
     """Reuse a parameterized quadratic program whenever the side sizes repeat."""
     try:
         import cvxpy as cp
@@ -34,14 +34,21 @@ def _program(n_long, n_short, cap):
     size = cp.Variable(n)
     risk = cp.Parameter(n, nonneg=True)
     alpha = cp.Parameter(n)
+    loss = 0.5 * (risk @ cp.square(size)) - alpha @ size
+    held = None
+    if kappa:
+        # Off-universe or tied positions close regardless of the optimal sizes.
+        # Their distance to the fixed zero target is constant in this problem.
+        held = cp.Parameter(n)
+        loss += (kappa / 2) * cp.norm1(size - held)
     problem = cp.Problem(
-        cp.Minimize(0.5 * (risk @ cp.square(size)) - alpha @ size),
+        cp.Minimize(loss),
         [size >= 0, size <= cap, cp.sum(size[:n_long]) == 0.5, cp.sum(size[n_long:]) == 0.5],
     )
-    return problem, size, risk, alpha
+    return problem, size, risk, alpha, held
 
 
-def allocate(pred, ids, previous, high, low, index, *, risk_by_time, options):
+def allocate(pred, ids, previous, holdings, high, low, index, *, risk_by_time, options):
     """Solve for unsigned sizes, then restore signs and zero absent and tied names."""
     cap = options["max_weight"]
     k = len(high)
@@ -49,7 +56,14 @@ def allocate(pred, ids, previous, high, low, index, *, risk_by_time, options):
         raise ValueError("Insufficient stocks for 50% per side. Increase --max-weight.")
     order = np.concatenate((high, low))
     chosen = ids[order]
-    problem, size, risk, alpha = _program(k, len(low), cap)
+    kappa = options["l1_penalty"]
+    problem, size, risk, alpha, held = _program(k, len(low), cap, kappa)
+    if held is not None:
+        # Transform actual exposure into the same coordinates as unsigned size.
+        # A short held on a newly long name remains negative in this frame.
+        aligned = holdings[chosen]
+        aligned[k:] *= -1
+        held.value = aligned
     eta = options["turnover_penalty"]
     z = (pred - pred.mean()) / pred.std()
     # Expand the squared change in signed weights. Constant terms drop out.
@@ -57,7 +71,20 @@ def allocate(pred, ids, previous, high, low, index, *, risk_by_time, options):
     linear = z[order] + eta * previous[chosen]
     linear[k:] *= -1
     alpha.value = linear
-    problem.solve(solver="CLARABEL", warm_start=True, enforce_dpp=True)
+    if kappa:
+        for tol in (1e-10, 1e-9):
+            problem.solve(
+                solver="CLARABEL",
+                warm_start=tol == 1e-10,
+                enforce_dpp=True,
+                tol_gap_abs=tol,
+                tol_gap_rel=tol,
+                tol_feas=tol,
+            )
+            if problem.status == "optimal":
+                break
+    else:
+        problem.solve(solver="CLARABEL", warm_start=True, enforce_dpp=True)
     if problem.status != "optimal":
         raise ValueError(f"Portfolio optimization failed with status {problem.status}")
     x = size.value.copy()
@@ -78,10 +105,11 @@ def validate_optimizer(options):
         or not 0 < options["max_weight"] <= 0.5
         or options["risk_aversion"] <= 0
         or options["turnover_penalty"] < 0
+        or options["l1_penalty"] < 0
         or options["variance_floor"] <= 0
     ):
         raise ValueError(
-            "Invalid portfolio lookback, cap, risk, turnover penalty or variance floor"
+            "Invalid portfolio lookback, cap, risk, turnover penalty, L1 penalty or variance floor"
         )
 
 
@@ -101,7 +129,6 @@ def optimize(run, cfg, data, *, execution=None, risk=None):
     inputs = execution.read(run)
     attrs = inputs[0]
     _program.cache_clear()
-    solve = partial(allocate, risk_by_time=risk, options=params)
     temp = run.weights.with_suffix(".tmp")
     reserve(temp)
     try:
@@ -115,14 +142,35 @@ def optimize(run, cfg, data, *, execution=None, risk=None):
             out["time"] = execution.prices.times[execution.signals].astype("S15")
             out["execution_time"] = execution.prices.times[execution.signals + 1].astype("S15")
             out["ticker"] = execution.prices.symbols.astype("S")
-            for name, allocator in (("equal", None), ("optimized", solve)):
-                matrix = targets(execution, inputs, allocator)
-                out.create_dataset(
-                    name, data=matrix, compression="gzip", compression_opts=1, shuffle=True
+            matrix = targets(execution, inputs)
+            storage = dict(compression="gzip", compression_opts=1, shuffle=True)
+            out.create_dataset("equal", data=matrix, **storage)
+            equal = ledger(execution, matrix, options)
+
+            # Reuse the buffer. Each decision can see only the last saved target
+            # and the actual holdings passed in by the sequential ledger.
+            matrix.fill(0)
+
+            def decide(order, slot, holdings):
+                pred, ids, high, low = cross_section(inputs, order)
+                if not len(high) or not len(low):
+                    return np.zeros_like(holdings)
+                previous = matrix[order - 1].astype(float) if order else np.zeros_like(holdings)
+                return allocate(
+                    pred,
+                    ids,
+                    previous,
+                    holdings,
+                    high,
+                    low,
+                    slot,
+                    risk_by_time=risk,
+                    options=params,
                 )
-                pnl = ledger(execution, matrix, options)
-                if name == "equal":
-                    save_backtest(run, options, attrs["epoch"], pnl, execution, reuse=True)
+
+            pnl = ledger(execution, matrix, options, decide=decide)
+            out.create_dataset("optimized", data=matrix, **storage)
+            save_backtest(run, options, attrs["epoch"], equal, execution, reuse=True)
         temp.replace(run.weights)
     finally:
         temp.unlink(missing_ok=True)

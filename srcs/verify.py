@@ -106,10 +106,11 @@ def _forecasts(run, pred, y, raw, times, record):
     return gap
 
 
-def _allocation_gap(pred, equal, opt, risk, params):
+def _allocation_gap(pred, equal, opt, risk, params, holdings):
     """Bound suboptimality by solving the dual of each capped, diagonal QP."""
     cap = params["max_weight"]
     eta = params["turnover_penalty"]
+    half_l1 = 0.5 * params["l1_penalty"]
     previous = np.vstack([np.zeros(opt.shape[1]), opt[:-1]])
     worst = 0.0
     for i in range(0, len(pred), 256):
@@ -136,18 +137,24 @@ def _allocation_gap(pred, equal, opt, risk, params):
             size = np.maximum(side * w, 0)
             _close(size.sum(1), 0.5 * valid, "side exposure", 1.0e-6)
             b = np.where(active, side * (z + eta * previous[block]), 0.0)
-            # clip((b - lambda) / d, 0, cap) is the exact penalized maximizer.
-            lo = (b - d * cap).min(1, keepdims=True)
-            hi = b.max(1, keepdims=True)
+            # In signed side coordinates, maximize a concave quadratic less
+            # half_l1 * abs(size-h). Its maximizer is h clipped to an interval
+            # around the quadratic optimum, then projected onto [0, cap].
+            h = side * holdings[block]
+            radius = half_l1 / d
+            lo = (b - d * cap).min(1, keepdims=True) - half_l1
+            hi = b.max(1, keepdims=True) + half_l1
             for _ in range(26):
                 mid = (lo + hi) / 2
-                x = np.clip((b - mid) / d, 0, cap) * active
+                center = (b - mid) / d
+                x = np.clip(np.clip(h, center - radius, center + radius), 0, cap) * active
                 over = x.sum(1, keepdims=True) > 0.5
                 lo, hi = np.where(over, mid, lo), np.where(over, hi, mid)
             # Compare each saved side with the best feasible value via a dual upper bound.
             gap = ((x - size) * (b - mid - 0.5 * d * (x + size))).sum(1) + mid[:, 0] * (
                 0.5 - size.sum(1)
             )
+            gap += half_l1 * (np.abs(size - h) - np.abs(x - h)).sum(1)
             worst = max(worst, float(np.max(abs(gap[valid]))))
     if worst > 2e-6:
         raise ValueError(f"Optimizer objective gap {worst:g}")
@@ -161,6 +168,7 @@ def _replay(prices, slots, equal, opt, options):
     shares = np.zeros((4, len(prices.symbols)))
     mark = np.zeros(shares.shape[1])
     out = []
+    holdings = np.empty_like(opt, dtype=float)
     orders = {t + 1: j for j, t in enumerate(slots)}
     for i in range(slots[0] + 1, len(prices.times)):
         op = np.where(np.isfinite(prices.opening[i]), prices.opening[i], mark)
@@ -168,6 +176,10 @@ def _replay(prices, slots, equal, opt, options):
         change = np.zeros_like(shares)
         if i in orders:
             j = orders[i]
+            # Rebuild the net optimized account at the signal close. The
+            # next opening mark must never enter the decision penalty.
+            actual = shares[1] * mark
+            holdings[j] = actual / (cash[1] + actual.sum())
             book = cash + shares @ op
             goal = np.stack([equal[j], opt[j], equal[j], opt[j]])
             change[:, fill] = (goal[:, fill] * book[:, None] / op[fill]) - shares[:, fill]
@@ -204,7 +216,7 @@ def _replay(prices, slots, equal, opt, options):
                 ]
             )
         )
-    return np.asarray(out)
+    return np.asarray(out), holdings
 
 
 def _check_ledger(run, stem, record, path, j, clock):
@@ -294,14 +306,16 @@ def verify(run, cfg, data, *, ref=None):
         if (
             any(h.attrs[k] != v for k, v in {**run.identity, "epoch": record["epoch"]}.items())
             or h.attrs["price_grid"] != prices.fingerprint
-            or json.loads(h.attrs["optimization"]) != cfg["optimization"]
+            or {"l1_penalty": 0.0, **json.loads(h.attrs["optimization"])} != cfg["optimization"]
             or json.loads(h.attrs["backtest"]) != cfg["backtest"]
         ):
             raise ValueError("Weight settings or identity mismatch")
         equal, opt = h["equal"][:].astype(float), h["optimized"][:].astype(float)
-    gap = _allocation_gap(predictions[: len(slots)], equal, opt, risk[slots], cfg["optimization"])
     options = cfg["backtest"]
-    path = _replay(prices, slots, equal, opt, options)
+    path, holdings = _replay(prices, slots, equal, opt, options)
+    gap = _allocation_gap(
+        predictions[: len(slots)], equal, opt, risk[slots], cfg["optimization"], holdings
+    )
     clock = prices.times[slots[0] + 1 :]
     errors = []
     for j, (name, stem) in enumerate([("backtest", "portfolio"), ("optimized", "optimized")]):
@@ -313,7 +327,7 @@ def verify(run, cfg, data, *, ref=None):
             or item["price_grid"] != prices.fingerprint
             or item["first_fill"] != clock[0]
             or item["last_mark"] != clock[-1]
-            or (j and item["optimization"] != cfg["optimization"])
+            or (j and {"l1_penalty": 0.0, **item["optimization"]} != cfg["optimization"])
         ):
             raise ValueError("Ledger settings or epoch mismatch")
         errors.append(_check_ledger(run, stem, item, path, j, clock))

@@ -77,30 +77,32 @@ class Execution:
         return attrs, offsets, ids, scores
 
 
-def targets(execution, inputs, optimizer=None):
-    """Use the information at the signal close only. The penalty smooths successive targets."""
+def cross_section(inputs, order):
+    """Split the current eligible scores at their median. Ties receive no target."""
     _, offsets, symbol, prediction = inputs
+    part = slice(offsets[order], offsets[order + 1])
+    pred = prediction[part].astype(float)
+    middle = np.median(pred)
+    return pred, symbol[part], np.flatnonzero(pred > middle), np.flatnonzero(pred < middle)
+
+
+def targets(execution, inputs):
+    """Equal allocations depend only on scores, so they can be computed in advance."""
     weights = np.zeros((len(execution.signals), len(execution.prices.symbols)), dtype="f4")
-    previous = np.zeros(weights.shape[1])
-    for i, slot in enumerate(execution.signals):
-        part = slice(offsets[i], offsets[i + 1])
-        ids = symbol[part]
-        pred = prediction[part].astype(float)
-        middle = np.median(pred)
-        high, low = np.flatnonzero(pred > middle), np.flatnonzero(pred < middle)
+    for i in range(len(weights)):
+        _, ids, high, low = cross_section(inputs, i)
         if len(high) and len(low):
-            if optimizer is None:
-                weights[i, ids[high]] = 0.5 / len(high)
-                weights[i, ids[low]] = -0.5 / len(low)
-            else:
-                weights[i] = optimizer(pred, ids, previous, high, low, slot)
-        previous = weights[i].astype(float)
+            weights[i, ids[high]] = 0.5 / len(high)
+            weights[i, ids[low]] = -0.5 / len(low)
     return weights
 
 
-def ledger(execution, weights, options):
+def ledger(execution, weights, options, *, decide=None):
     """Track the same targets before and after the fixed liquidation fee.
 
+    When supplied, decide writes each row of the target matrix via its return
+    value. It sees net holdings marked at the signal close, before the next
+    bar's prices or fill mask. Both accounts then trade the same targets.
     Balances are signed marked stock notionals. The financing balance is implicit
     in equity minus their sum. Orders reference pre-fee NAV at the open.
     """
@@ -115,6 +117,11 @@ def ledger(execution, weights, options):
     output = []
     order = 0
     for i in range(first, len(prices.times)):
+        rebalance = order < len(signals) and signals[order] == i - 1
+        if rebalance and decide is not None:
+            weights[order] = decide(order, i - 1, held[0] / nav[0])
+            if not np.isfinite(weights[order]).all():
+                raise ValueError("Invalid target weights")
         opening = prices.opening[i]
         quoted = np.isfinite(opening)
         # Hold over gaps. A stale price marks an existing position but cannot fill an order.
@@ -125,7 +132,7 @@ def ledger(execution, weights, options):
             raise ValueError("Insolvent portfolio before rebalancing")
         fill = prices.traded[i]
         after = prior.copy()
-        if order < len(signals) and signals[order] == i - 1:
+        if rebalance:
             desired = equity[:, None] * weights[order]
             # Zero-volume bars can reject fills ex post. No replacement or rescaling.
             np.copyto(after, desired, where=fill)

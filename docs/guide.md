@@ -115,7 +115,7 @@ Use the 85 checkpoints for your market and download only the test split. For a s
 
 Keep the results archive separate from this output directory. The script reads `checkpoints/<market>/<model>/seed-<seed>/best.pt`, then creates fresh predictions, forecast metrics and figures. Small numerical differences can occur across devices.
 
-For both portfolios, add `transalpha download --market "$market" --split execution` immediately after the test download and omit `--forecast-only`. For just one checkpoint, see [Evaluate one checkpoint](#evaluate-one-checkpoint).
+**To reproduce Steps 6 and 7**, add `transalpha download --market "$market" --split execution` immediately after the test download and replace `--forecast-only` with `--l1-penalty 1 --cost-bps 10`. Run once per market. This computes both allocations for all 85 fits per market. The [summary](#check-the-results) retains every model. The [README selection](portfolios.md#selection) applies only to the displayed tables and curves. For a single checkpoint, see [Evaluate one checkpoint](#evaluate-one-checkpoint).
 
 ## Full study
 
@@ -253,31 +253,38 @@ scripts/ablations.sh --market "$market" --out "runs/ablate-$market" --seed 42 \
 
 ## Optimize
 
-[Released results and exploratory trading cost tests](costs.md) use the same 15-minute decisions. The commands below reproduce the released rule.
+After [evaluation](#evaluate), use the same run directory with observed execution prices. The [CVXPY](https://www.cvxpy.org/) and [Clarabel](https://clarabel.org/) implementation also computes the equal-weight reference when absent.
 
 ```bash
 scripts/optimize.sh "${run[@]}" "${fees[@]}" --lookback 64 \
-  --risk-aversion 250 --turnover-penalty 100 --max-weight 0.01
+  --risk-aversion 250 --turnover-penalty 100 --l1-penalty 1 --max-weight 0.01
 ```
 
-[The optimizer](../srcs/optimize.py) reuses the same scores, strict median split, exit fees and 50/50 exposures. It solves a [quadratic program](https://www.cvxpy.org/examples/basic/quadratic_program.html) via [CVXPY](https://www.cvxpy.org/) and [Clarabel](https://clarabel.org/) every eligible bar. It also computes the equal-weight strategy if missing.
+At each signal close, [solve](../srcs/optimize.py) for the new signed target weights $w$.
 
 $$
-\max_w\quad z_t^\top w - \frac{\lambda}{2}\sum_i d_{i,t}w_i^2
+\max_w\quad z_t^\top w
+- \frac{\lambda}{2}\sum_i d_{i,t}w_i^2
 - \frac{\eta}{2}\lVert w-w_{t-1}\rVert_2^2
+- \frac{\kappa}{2}\lVert w-h_t\rVert_1
 $$
 
-The signal is the current forecast’s cross-sectional z-score. Each weight is capped at 1% in absolute value. The diagonal risk term uses each stock’s sample variance of observed close-to-close changes over up to 64 slots through the signal close, divided by the median positive variance. Missing estimates use median risk and relative variance has a floor of 0.05. The change penalty compares successive targets. The risk coefficient is 250 and the weight-change penalty is 100. Realized fees are deducted separately. See [return timing](data.md#return-timing) before interpreting performance.
+- **Scores and constraints.** $z_t$ is the cross-sectional z-score of the current forecasts. Stocks strictly above the median can go long and those below it can go short. Ties and unavailable forecasts have zero targets. Each side gets 50% of equity with a 1% cap per stock.
+- **Risk.** $d_{i,t}$ is the stock’s sample variance of observed close-to-close returns over up to 64 bars through the signal close, divided by the median positive variance. Missing estimates use 1. The relative variance floor is 0.05 and $\lambda=250$.
+- **Target smoothing.** The squared penalty ($\eta=100$) discourages large moves from the previous target $w_{t-1}$. It has little effect on many small trades.
+- **Trading costs.** The L1 penalty ($\kappa=1$) measures changes from $h_t$, the actual signed holdings marked at the signal close divided by net equity. Price drift, rejected orders and previous fees can separate these holdings from the last target. Both vectors start at zero.
+
+At signal prices, the fraction of exposure closed to reach a unit-gross target is $(\lVert w-h_t\rVert_1+\lVert h_t\rVert_1-1)/2$. Only the first term varies with $w$. This explains the L1 penalty. Its coefficient uses score units. The [ledger](../srcs/backtest.py) charges 10 bp once on actual reductions at execution, including any final liquidation. The next open and its volume enter the simulation only after the target is fixed.
 
 ### Release and replay precision
 
-The README reports the [v0.7.0 archives](https://github.com/xybarnett/TransAlpha/releases/tag/v0.7.0). Use the [tagged optimizer](https://github.com/xybarnett/TransAlpha/blob/v0.7.0/srcs/optimize.py) to inspect the exact release implementation. In the current code a constant window has zero variance and stays out of the median of positive variances.
+The L1 rule uses the [same forecasts and observed prices](results.md#files) as the archival study. Use `--l1-penalty 0` to disable the new term. The current implementation excludes constant windows from the median of positive variances. The [regression test](../tests/test_study.py) covers the affected CSI 300 observations on 24 July 2024. For an exact historical implementation, use the [v0.7.0 code and assets](https://github.com/xybarnett/TransAlpha/releases/tag/v0.7.0).
 
-For 600027.SH at 14:15 and 14:30 on 24 July 2024, the 64-slot windows had three and two observed moves respectively, all zero. Rolling subtraction left a small positive residual in the release. The [regression test](../tests/test_study.py) compares both cross sections with direct sample variances. Replaying the affected CSI 300 targets from the first changed signal moved each seed’s cumulative net return by less than 0.0001 percentage points. All ranks stayed the same. At table precision, Autoformer’s mean net AR changes from −11.07% to −11.06%. CSI 500 was unaffected.
+[Independent checks](../srcs/verify.py) reconstruct shares, cash and close-time holdings. For each side, the verifier solves the capped allocation independently by bisection with a piecewise solution for the absolute-value penalty. It also checks the full sequence of trades, fees and net equity. [All run results](portfolios.md)
 
 ### Inspect targets
 
-Inspect the first allocation from the single-seed example, or change the path to a downloaded weights archive.
+Inspect the first allocation from the single-seed example, or use a downloaded archive to inspect the historical targets.
 
 ```python
 import h5py

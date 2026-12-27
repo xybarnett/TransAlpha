@@ -79,6 +79,7 @@
     "lookback": 64,
     "risk_aversion": 250.0,
     "turnover_penalty": 100.0,
+    "l1_penalty": 1.0,
     "max_weight": 0.01,
     "variance_floor": 0.05
   },
