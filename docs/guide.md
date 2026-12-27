@@ -185,11 +185,11 @@ After either market study, run the following command with `study` set to its out
 scripts/replay_spreads.sh --market "$market" --study "$study" --out "runs/spreads-$market"
 ```
 
-The [historical calculation](../legacy/spreads.py) drops the isolated first signal, then averages 16 observations per day over 241 complete days. For each timestamp, the upper and lower sets contain stocks strictly above and below the median score. The forward labels overlap.
+The [historical calculation](../legacy/spreads.py) drops the isolated first signal, then averages 16 observations per day over 241 complete days. At each timestamp, the upper and lower sets contain stocks strictly above and below the median score. The spread subtracts the lower group’s median forward return from the upper group’s, then deducts 10 basis points. The forward labels overlap.
 
 ```math
-S_t=\operatorname{median}_{i\in U_t} y_{i,t}
--\operatorname{median}_{i\in L_t} y_{i,t}-0.001
+S_t=\mathrm{median}_{i\in U_t}\,y_{i,t}
+-\mathrm{median}_{i\in L_t}\,y_{i,t}-0.001
 ```
 
 The [spread tables](results.md#historical-median-spreads) measure separation between forecast groups. They use a fixed deduction and track changes in group membership. Their drawdown starts from the first compounded daily value. The trading simulation below instead tracks share positions, charges for actual reductions and includes starting capital in drawdown.
@@ -208,7 +208,7 @@ The [optimizer](../srcs/optimize.py) uses [CVXPY](https://www.cvxpy.org/) and [C
 
 ```math
 \begin{aligned}
-\underset{w}{\operatorname{maximize}}\quad
+\max_{w}\quad
 & z^\top w - \frac{\lambda}{2}\sum_i d_i w_i^2 \\
 & {}-\frac{\eta}{2}\|w-p\|_2^2
 -\frac{\kappa}{2}\|w-h\|_1

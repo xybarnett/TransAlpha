@@ -30,7 +30,7 @@ transalpha download --market "$market" --split test
 transalpha download --market "$market" --split test --verify-only
 ```
 
-Without `--split`, `--verify-only` requires all four files. `transalpha check` opens the three splits to validate their structure and chronological order. It does not require execution prices. [All download links](results.md#files) include older releases that still host the current inputs.
+Without `--split`, `--verify-only` requires all four files. `transalpha check` opens the three splits to validate their structure and chronological order. It does not require execution prices. All inputs are available in [v0.8.0](results.md#files).
 
 ```text
 data/processed/
