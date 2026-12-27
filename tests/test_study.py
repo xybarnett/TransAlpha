@@ -1,4 +1,4 @@
-"""Check both portfolios and the three-seed reports against real CSI 300 rows."""
+"""Check both portfolios and multi-seed reports against real CSI 300 rows."""
 
 import json
 
@@ -93,6 +93,8 @@ def test_multi_seed_study(market, tmp_path):
     models = ["transalpha", "transalpha_no_csd", "dlinear"]
     seeds = [42, 43, 44]
     opts = [
+        "--seeds",
+        *map(str, seeds),
         "--data",
         str(market),
         "--device",
@@ -176,6 +178,62 @@ def test_multi_seed_study(market, tmp_path):
     last.write_text(json.dumps(record))
     with pytest.raises(ValueError, match="settings"):
         collect(run, models, seeds)
+
+
+def test_extend_forecasts_to_five_seeds(market, tmp_path):
+    pytest.importorskip("matplotlib")
+    models = ["transalpha", "transalpha_no_csd", "dlinear"]
+    seeds = [42, 43, 44, 45, 46]
+    assert DEFAULTS["study"]["seeds"] == seeds
+    opts = [
+        "study",
+        "--out",
+        str(tmp_path),
+        "--data",
+        str(market),
+        "--forecast-only",
+        "--device",
+        "cpu",
+        "--models",
+        *models,
+        "--purge-bars",
+        "2",
+        "--epochs",
+        "1",
+    ]
+    old = list(map(str, seeds[:3]))
+    with pytest.raises(SystemExit):
+        main([*opts, "--reuse-seeds", "47"])
+    with pytest.raises(SystemExit):
+        main([*opts, "--reuse-seeds", *old])
+    main([*opts, "--seeds", *old])
+    initial = tmp_path / "metrics/csi300/seeds-42-43-44-forecasts/per_seed.csv"
+    before = initial.read_bytes()
+    run = Run(tmp_path, "csi300", "transalpha", seeds[0])
+    stamp = run.checkpoint.stat().st_mtime_ns
+    with pytest.raises(SystemExit):
+        main([*opts, "--epochs", "2", "--reuse-seeds", *old])
+    assert not Run(tmp_path, "csi300", "transalpha", 45).checkpoint.exists()
+    main([*opts, "--reuse-seeds", *old])
+    assert run.checkpoint.stat().st_mtime_ns == stamp and initial.read_bytes() == before
+    assert not (tmp_path / "weights").exists()
+    tag = "csi300/seeds-42-43-44-45-46-forecasts"
+    path = tmp_path / "metrics" / tag
+    rows = pd.read_csv(path / "per_seed.csv")
+    assert len(rows) == len(models) * len(seeds)
+    assert not rows.duplicated(["model", "seed"]).any()
+    assert "strategy" not in rows and "sharpe" not in rows
+    assert not (path / "portfolios.csv").exists()
+    scores = rows.pivot(index="seed", columns="model", values="rank_ic")
+    assert list(scores.index) == seeds
+    full = pd.read_csv(path / "results.csv", index_col="model")
+    assert full.loc["transalpha", "rank_ic"] == pytest.approx(scores.transalpha.mean())
+    assert full.loc["transalpha", "rank_ic_std"] == pytest.approx(scores.transalpha.std())
+    ablated = pd.read_csv(path / "ablations.csv", index_col="model")
+    change = scores.transalpha_no_csd - scores.transalpha
+    assert ablated.loc["transalpha_no_csd", "delta_rank_ic_std"] == pytest.approx(change.std())
+    for fig in ("results", "ablations", "heatmap", "dendrogram"):
+        assert (tmp_path / "plots" / tag / (fig + "-dark.png")).is_file()
 
 
 def test_architecture_trace(market, tmp_path):

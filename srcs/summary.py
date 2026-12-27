@@ -42,15 +42,15 @@ def _stats(frame, keys, columns):
     return mean.join(grouped.std(ddof=1).where(complete).add_suffix("_std"))
 
 
-def _ablations(frame):
+def _ablations(frame, columns):
     subset = frame[frame.model.isin(VARIANTS)].copy()
     full = subset[subset.model == "transalpha"].set_index("seed")
     for metric in ("ic", "rank_ic"):
         subset["delta_" + metric] = subset[metric] - subset.seed.map(full[metric])
-    return _stats(subset, "model", [*FORECAST, *PORTFOLIO, "delta_ic", "delta_rank_ic"])
+    return _stats(subset, "model", [*columns, "delta_ic", "delta_rank_ic"])
 
 
-def collect(run, models, seeds):
+def collect(run, models, seeds, *, forecast_only=False):
     """Check configuration and exact stock keys before combining means or P&L paths."""
     records, paths, matrices = [], [], []
     reference, params, training = None, None, None
@@ -59,7 +59,7 @@ def collect(run, models, seeds):
         times = first["time"].asstr()[:]
         for seed in seeds:
             items = [replace(run, model=model, seed=seed) for model in models]
-            frame, info = results(items)
+            frame, info = results(items, portfolio=not forecast_only)
             info.pop("seed")
             if reference is not None and info != reference:
                 raise ValueError("Coverage or backtest settings differ between seeds")
@@ -77,8 +77,17 @@ def collect(run, models, seeds):
                 }
                 if configurations.setdefault(item.model, model_config) != model_config:
                     raise ValueError(f"Model settings differ between seeds for {item.model}")
-                optimized = read_record(item, "optimized.json")
                 epoch = int(frame.at[item.model, "epoch"])
+                forecast = {
+                    "model": item.model,
+                    "seed": seed,
+                    "epoch": epoch,
+                    **{k: frame.at[item.model, k] for k in FORECAST},
+                }
+                if forecast_only:
+                    records.append(forecast)
+                    continue
+                optimized = read_record(item, "optimized.json")
                 if optimized["epoch"] != epoch or any(
                     optimized[k] != info[k]
                     for k in (
@@ -100,56 +109,77 @@ def collect(run, models, seeds):
                     paths.append(path)
                     records.append(
                         {
-                            "model": item.model,
-                            "seed": seed,
-                            "epoch": epoch,
+                            **forecast,
                             "strategy": strategy,
-                            **{k: frame.at[item.model, k] for k in FORECAST},
                             **{k: row[k] for k in PORTFOLIO},
                             "cumulative_pnl": path.cumulative_pnl.iloc[-1],
                         }
                     )
     reference.update(
-        seeds=seeds, models=models, optimization=params, training=training[0], selection=training[1]
+        seeds=seeds,
+        models=models,
+        training=training[0],
+        selection=training[1],
+        forecast_only=forecast_only,
     )
+    if not forecast_only:
+        reference["optimization"] = params
     return (
         pd.DataFrame(records),
-        pd.concat(paths, ignore_index=True),
+        pd.concat(paths, ignore_index=True) if paths else None,
         np.mean(matrices, axis=0),
         reference,
     )
 
 
-def summary(run, models, seeds):
-    tag = Path(run.market) / ("seeds-" + "-".join(map(str, seeds)))
-    tables = run.root / "metrics" / tag
-    plots = run.root / "plots" / tag
+def summary_paths(run, seeds, forecast_only):
+    suffix = "-forecasts" if forecast_only else ""
+    tag = Path(run.market) / ("seeds-" + "-".join(map(str, seeds)) + suffix)
+    return run.root / "metrics" / tag, run.root / "plots" / tag
+
+
+def summary(run, models, seeds, *, forecast_only=False):
+    tables, plots = summary_paths(run, seeds, forecast_only)
     reserve(tables, plots)
-    rows, daily, matrix, info = collect(run, models, seeds)
+    rows, daily, matrix, info = collect(run, models, seeds, forecast_only=forecast_only)
     main = [m for m in models if m not in VARIANTS[1:]] or models
     indices = [models.index(name) for name in main]
     matrix = matrix[np.ix_(indices, indices)]
-    portfolios = _stats(rows, ["model", "strategy"], (*PORTFOLIO, "cumulative_pnl"))
     tables.mkdir()
     plots.mkdir()
     write_json(tables / "settings.json", info)
-    portfolios.to_csv(tables / "portfolios.csv")
     rows.to_csv(tables / "per_seed.csv", index=False)
-    daily.to_csv(tables / "daily_pnl.csv.gz", index=False)
-    for strategy in STRATEGIES:
-        subset = rows[rows.strategy == strategy]
-        table = _stats(subset, "model", (*FORECAST, *PORTFOLIO)).loc[main]
-        stem = "results" if strategy == "equal" else "results_optimized"
+    if not forecast_only:
+        portfolios = _stats(rows, ["model", "strategy"], (*PORTFOLIO, "cumulative_pnl"))
+        portfolios.to_csv(tables / "portfolios.csv")
+        daily.to_csv(tables / "daily_pnl.csv.gz", index=False)
+        draw_pnl(daily, main, info, plots)
+    columns = FORECAST if forecast_only else (*FORECAST, *PORTFOLIO)
+    seed_scores = (
+        rows.pivot(index="model", columns="seed", values="rank_ic")[seeds]
+        if forecast_only
+        else None
+    )
+    for strategy in (None,) if forecast_only else STRATEGIES:
+        subset = rows if forecast_only else rows[rows.strategy == strategy]
+        table = _stats(subset, "model", columns).loc[main]
+        stem = "results_optimized" if strategy == "optimized" else "results"
         table.to_csv(tables / f"{stem}.csv")
-        result_table(table, info, plots / f"{stem}.png", strategy=strategy)
+        result_table(table, info, plots / f"{stem}.png", strategy=strategy, seed_scores=seed_scores)
         if "transalpha" in models and set(VARIANTS[1:]).intersection(models):
-            ablations = _ablations(subset)
-            name = "ablations" if strategy == "equal" else "ablations_optimized"
+            ablations = _ablations(subset, columns)
+            name = "ablations_optimized" if strategy == "optimized" else "ablations"
             ablations.to_csv(tables / f"{name}.csv")
-            result_table(ablations, info, plots / f"{name}.png", strategy=strategy, ablation=True)
+            result_table(
+                ablations,
+                info,
+                plots / f"{name}.png",
+                strategy=strategy,
+                ablation=True,
+                seed_scores=seed_scores,
+            )
     if len(main) > 1:
         pd.DataFrame(matrix, index=main, columns=main).to_csv(tables / "correlations.csv")
         draw_correlations(matrix, main, run.market, plots / "heatmap.pdf", plots / "dendrogram.pdf")
-    draw_pnl(daily, main, info, plots)
     print(table[list(FORECAST)].round(5).to_string())
     print(f"Saved {tables} and {plots}")

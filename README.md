@@ -37,10 +37,10 @@ transalpha run --market "$market" --model transalpha --seed 42 --device auto --o
 
 This fits one model for up to five epochs and evaluates its best checkpoint. See [data layout and preprocessing](docs/data.md) for input details. To skip training, [replay released checkpoints](docs/guide.md#checkpoint-replay) using only the test split.
 
-| Market | Processed splits | Checkpoints | Results and figures | Stock weights |
-| --- | ---: | --- | --- | --- |
-| [CSI 300](docs/csi300.md) | [7.03 GiB](https://github.com/xybarnett/TransAlpha/releases/tag/v0.2.0) | [51 fits](https://github.com/xybarnett/TransAlpha/releases/download/v0.4.0/csi300-checkpoints.zip) | [Download](https://github.com/xybarnett/TransAlpha/releases/download/v0.5.0/csi300-results.zip) | [HDF5](https://github.com/xybarnett/TransAlpha/releases/download/v0.4.0/csi300-weights.zip) |
-| [CSI 500](docs/csi500.md) | [11.59 GiB](https://github.com/xybarnett/TransAlpha/releases/tag/v0.5.0) | [51 fits](https://github.com/xybarnett/TransAlpha/releases/download/v0.5.0/csi500-checkpoints.zip) | [Download](https://github.com/xybarnett/TransAlpha/releases/download/v0.5.0/csi500-results.zip) | [HDF5](https://github.com/xybarnett/TransAlpha/releases/download/v0.5.0/csi500-weights.zip) |
+| Market | Processed splits | Checkpoints | Five-seed forecasts |
+| --- | ---: | --- | --- |
+| [CSI 300](docs/csi300.md) | [7.03 GiB](https://github.com/xybarnett/TransAlpha/releases/tag/v0.2.0) | [85 fits](https://github.com/xybarnett/TransAlpha/releases/download/v0.6.0/csi300-checkpoints.zip) | [Tables and figures](https://github.com/xybarnett/TransAlpha/releases/download/v0.6.0/csi300-forecasts.zip) |
+| [CSI 500](docs/csi500.md) | [11.59 GiB](https://github.com/xybarnett/TransAlpha/releases/tag/v0.5.0) | [85 fits](https://github.com/xybarnett/TransAlpha/releases/download/v0.6.0/csi500-checkpoints.zip) | [Tables and figures](https://github.com/xybarnett/TransAlpha/releases/download/v0.6.0/csi500-forecasts.zip) |
 
 ## Model and training
 
@@ -53,30 +53,32 @@ This fits one model for up to five epochs and evaluates its best checkpoint. See
 
 ## Results
 
-The revised benchmark covers 14 models and three ablations per market. The table shows **TransAlpha test means ± sample SD** across seeds 42, 43 and 44. We select the checkpoint by validation Rank IC, breaking ties with IC.
+Each market covers **14 models and three ablations across five seeds** (42–46). The table shows TransAlpha test means ± sample SD. We select each checkpoint by validation Rank IC, breaking ties with IC.
 
 | 2024 test | IC ↑ | Rank IC ↑ | ICIR ↑ | Rank ICIR ↑ |
 | --- | ---: | ---: | ---: | ---: |
-| [CSI 300](docs/csi300.md) | 0.06070 ± 0.00102 | 0.07157 ± 0.00593 | 0.36206 ± 0.03731 | 0.41505 ± 0.02611 |
-| [CSI 500](docs/csi500.md) | 0.05865 ± 0.00302 | 0.06310 ± 0.00214 | 0.35496 ± 0.02725 | 0.38434 ± 0.04722 |
+| [CSI 300](docs/csi300.md) | 0.06155 ± 0.00140 | 0.07249 ± 0.00447 | 0.35416 ± 0.03114 | 0.39881 ± 0.02932 |
+| [CSI 500](docs/csi500.md) | 0.05840 ± 0.00314 | 0.06439 ± 0.00242 | 0.34826 ± 0.03327 | 0.37426 ± 0.03933 |
 
-Compare **all models** within one portfolio rule. Each report ranks the top three results per metric, ranks ablations separately and compares all 14 cumulative P&L curves on one axis.
+Each report shows the top three models per metric, the Rank IC for each seed and paired changes for the ablations.
 
-| Market | Equal weight | CVXPY | Prediction similarity |
-| --- | --- | --- | --- |
-| CSI 300 | [Tables and P&L](docs/csi300.md#equal-weight) | [Tables and P&L](docs/csi300.md#cvxpy) | [Heatmap and tree](docs/csi300.md#similarity) |
-| CSI 500 | [Tables and P&L](docs/csi500.md#equal-weight) | [Tables and P&L](docs/csi500.md#cvxpy) | [Heatmap and tree](docs/csi500.md#similarity) |
+| Market | Forecasts | Ablations | Prediction similarity | Earlier simulations |
+| --- | --- | --- | --- | --- |
+| CSI 300 | [14 models](docs/csi300.md#five-seed-forecasts) | [Three components](docs/csi300.md#ablations) | [Heatmap and tree](docs/csi300.md#similarity) | [Portfolios](docs/csi300.md#portfolio-simulations) |
+| CSI 500 | [14 models](docs/csi500.md#five-seed-forecasts) | [Three components](docs/csi500.md#ablations) | [Heatmap and tree](docs/csi500.md#similarity) | [Portfolios](docs/csi500.md#portfolio-simulations) |
 
 > [!CAUTION]
-> The simulations assume each return covers one 15-minute bar. Adjacent same-stock returns correlate at about 0.95 in both panels. Exit times are unavailable. Overlap could inflate compounded P&L and affect risk estimates. [Data diagnostics](docs/data.md#return-timing)
+> The earlier equal-weight and CVXPY simulations use **three seeds** and assume one-bar returns. The files omit exit times. Overlap could inflate P&L and affect risk estimates. [Return timing](docs/data.md#return-timing)
 
-### Reproduce a full market
+### Reproduce the five-seed forecasts
 
 ```bash
 market=csi500  # or csi300
-scripts/study.sh --market "$market" --out "runs/$market" --seeds 42 43 44 \
-  --epochs 5 --patience 2 --horizon-bars 1 --cost-mode closed --cost-bps 10
+scripts/study.sh --market "$market" --out "runs/forecast-$market" --forecast-only \
+  --seeds 42 43 44 45 46 --epochs 5 --patience 2
 ```
+
+[Extend a three-seed study](docs/guide.md#five-seed-forecasts) · [Replay the earlier simulations](docs/guide.md#full-study)
 
 [Models](models/) · [Pipeline](srcs/) · [Shared defaults](srcs/defaults.json) · [Linux scripts](scripts/) · [Tests](tests/)
 

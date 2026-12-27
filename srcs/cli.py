@@ -48,6 +48,11 @@ def parser():
             if name in ("study", "summary"):
                 p.add_argument("--models", choices=MODELS, nargs="+")
                 p.add_argument("--seeds", type=int, nargs="+")
+                p.add_argument(
+                    "--forecast-only",
+                    action="store_true",
+                    help="report forecast quality and prediction correlations without backtesting",
+                )
             else:
                 p.add_argument("--seed", type=int, help="experiment seed and output selector")
             if name not in ("plot", "report", "ablations", "study", "summary", "architecture"):
@@ -69,6 +74,13 @@ def parser():
             )
             p.add_argument("--clip-norm", type=float)
             if name == "study":
+                p.add_argument(
+                    "--reuse-seeds",
+                    type=int,
+                    nargs="+",
+                    metavar="N",
+                    help="include these completed seeds from --out and run only the others",
+                )
                 p.add_argument(
                     "--from-checkpoints",
                     action="store_true",
@@ -210,10 +222,18 @@ def dispatch(args):
         if "threads" in explicit:
             cfg["study"]["cpu_threads"] = exp["threads"]
         validate_study(cfg["study"])
+        forecast_only = getattr(args, "forecast_only", False)
         if command == "study":
-            study(run, cfg, data, from_checkpoints=getattr(args, "from_checkpoints", False))
+            study(
+                run,
+                cfg,
+                data,
+                from_checkpoints=getattr(args, "from_checkpoints", False),
+                forecast_only=forecast_only,
+                reuse_seeds=getattr(args, "reuse_seeds", ()),
+            )
         else:
-            summary(run, cfg["study"]["models"], cfg["study"]["seeds"])
+            summary(run, cfg["study"]["models"], cfg["study"]["seeds"], forecast_only=forecast_only)
     elif command == "optimize":
         from .optimize import optimize
 

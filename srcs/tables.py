@@ -11,12 +11,12 @@ LOWER = {"max_drawdown", "turnover"}
 PERCENT = LOWER | {"annual_return"}
 
 
-def ranks(frame):
+def ranks(frame, columns=COLUMNS):
     """Rank raw means within one table. Ties share their best place and skip the next."""
     return pd.DataFrame(
         {
             key: frame[key].rank(method="min", ascending=key in LOWER, na_option="keep")
-            for key in COLUMNS
+            for key in columns
         }
     )
 
@@ -26,12 +26,17 @@ def _format(key, value):
         return "—"
     if key in PERCENT:
         return f"{100 * value:.1f}%"
-    return format(value, ".4f" if key in FORECAST else ".3f")
+    return format(value, ".3f" if key in PORTFOLIO else ".4f")
 
 
-def result_table(frame, settings, path, *, strategy="equal", ablation=False):
+def result_table(frame, settings, path, *, strategy="equal", ablation=False, seed_scores=None):
     """Use the Table 3 notation for the first three ranks, including in grayscale."""
-    places = ranks(frame)
+    columns, headings = COLUMNS, HEADINGS
+    if seed_scores is not None:
+        frame = frame.join(seed_scores)
+        columns = (*FORECAST, *seed_scores.columns)
+        headings = (*HEADINGS[: len(FORECAST)], *(str(seed) for seed in seed_scores.columns))
+    places = ranks(frame, columns)
     has_sd = "ic_std" in frame
     height = 0.49 if has_sd else 0.34
     n = len(frame)
@@ -42,7 +47,18 @@ def result_table(frame, settings, path, *, strategy="equal", ablation=False):
     )
     start, end = settings["test_period"]
     period = f"{pd.Timestamp(start):%b %Y} – {pd.Timestamp(end):%b %Y}"
-    costs = "exits" if settings["cost_mode"] == "closed" else "all trades"
+    subtitle = f"{period}     ·     {sample}     ·     {settings['rows']:,} scores per run"
+    badge = "Forecasts"
+    group = "RANK IC BY SEED"
+    footnote = "Ranks use unrounded means on the left and individual seed values on the right."
+    if seed_scores is None:
+        costs = "exits" if settings["cost_mode"] == "closed" else "all trades"
+        subtitle += f"     ·     {settings['cost_bps']:g} bps on {costs}"
+        badge = STRATEGIES[strategy]
+        if settings["horizon_bars"] == 1:
+            badge += "   ·   50% long / 50% short"
+        group = "PORTFOLIO SIMULATION"
+        footnote = "Ranks use unrounded means within this panel. Overlapping return labels could inflate simulated performance."
 
     def draw(t):
         fig = figure(13.5, bottom + 0.74, t)
@@ -74,9 +90,7 @@ def result_table(frame, settings, path, *, strategy="equal", ablation=False):
         label(
             13.28,
             0.30,
-            STRATEGIES[strategy] + "   ·   50% long / 50% short"
-            if settings["horizon_bars"] == 1
-            else STRATEGIES[strategy],
+            badge,
             color=t.accent,
             size=12,
             bold=True,
@@ -85,21 +99,21 @@ def result_table(frame, settings, path, *, strategy="equal", ablation=False):
         label(
             0.23,
             0.63,
-            f"{period}     ·     {sample}     ·     {settings['rows']:,} scores per run     ·     {settings['cost_bps']:g} bps on {costs}",
+            subtitle,
             color=t.muted,
             size=10,
             align="left",
         )
         ax.hlines([0.82, bottom], 0.2, 13.3, color=t.ink, lw=1.05)
-        left, step = 2.05, 1.25
+        left, step = 2.05, 11.25 / len(columns)
         for name, a, b, color in (
             ("FORECAST QUALITY", 0, 4, t.blue),
-            ("PORTFOLIO SIMULATION", 4, 9, t.accent),
+            (group, 4, len(columns), t.accent),
         ):
             label(left + (a + b) * step / 2, 0.977, name, color=color, size=9, bold=True)
             ax.hlines(1.105, left + a * step + 0.04, left + b * step - 0.04, color=color, lw=0.75)
         label(0.25, 1.27, "Variant" if ablation else "Model", align="left", size=10.5, bold=True)
-        for j, (name, key) in enumerate(zip(HEADINGS, COLUMNS)):
+        for j, (name, key) in enumerate(zip(headings, columns)):
             label(
                 left + (j + 0.5) * step,
                 1.27,
@@ -122,7 +136,7 @@ def result_table(frame, settings, path, *, strategy="equal", ablation=False):
                 size=10.8,
                 align="left",
             )
-            for j, key in enumerate(COLUMNS):
+            for j, key in enumerate(columns):
                 x = left + (j + 0.5) * step
                 rank = places.at[model, key]
                 color = accents.get(rank, t.ink)
@@ -135,7 +149,8 @@ def result_table(frame, settings, path, *, strategy="equal", ablation=False):
                         alpha=0.10,
                         lw=0,
                     )
-                mean_y = y - (0.084 if has_sd else 0)
+                show_sd = has_sd and key in COLUMNS
+                mean_y = y - (0.084 if show_sd else 0)
                 label(x, mean_y, _format(key, row[key]), bold=rank == 1, color=color, size=11)
                 if rank in (2, 3):
                     label(
@@ -146,7 +161,7 @@ def result_table(frame, settings, path, *, strategy="equal", ablation=False):
                         color=color,
                         bold=True,
                     )
-                if has_sd:
+                if show_sd:
                     label(
                         x,
                         y + 0.105,
@@ -166,7 +181,9 @@ def result_table(frame, settings, path, *, strategy="equal", ablation=False):
         label(
             13.27,
             bottom + 0.235,
-            "↑ Higher is better    ↓ Lower is better",
+            "↑ Higher is better"
+            if seed_scores is not None
+            else "↑ Higher is better    ↓ Lower is better",
             size=9.6,
             color=t.muted,
             align="right",
@@ -174,7 +191,7 @@ def result_table(frame, settings, path, *, strategy="equal", ablation=False):
         label(
             0.24,
             bottom + 0.52,
-            "Ranks use unrounded means within this panel. Overlapping return labels could inflate simulated performance.",
+            footnote,
             size=9.5,
             align="left",
             color=t.muted,

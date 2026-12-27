@@ -38,7 +38,7 @@
     "clip_norm": 1.0
   },
   "study": {
-    "seeds": [42, 43, 44],
+    "seeds": [42, 43, 44, 45, 46],
     "models": [
       "dlinear", "rlinear", "tide", "gru", "deepar", "tcn", "timesnet",
       "informer", "autoformer", "patchtst", "pyraformer", "crossformer",

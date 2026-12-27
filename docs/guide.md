@@ -2,29 +2,51 @@
 
 # Experiment guide
 
-After [installation](../README.md#quick-start), choose [checkpoint replay](#checkpoint-replay), the [full benchmark](#full-study) or the [individual stages](#tune). Run Bash commands from the repository root. Each example uses its own output directory so completed runs stay intact.
+After [installation](../README.md#quick-start), choose [five-seed forecasts](#five-seed-forecasts), [checkpoint replay](#checkpoint-replay), the [full benchmark](#full-study) or the [individual stages](#tune). Run Bash commands from the repository root. Each example uses its own output directory so completed runs stay intact.
+
+## Five-seed forecasts
+
+The study defaults to seeds 42, 43, 44, 45 and 46. Each fit starts independently and uses the same validation rule. Train and evaluate all 14 models and three ablations without portfolio simulation.
+
+```bash
+market=csi500  # or csi300
+transalpha download --market "$market"
+scripts/study.sh --market "$market" --out "runs/forecast-$market" \
+  --forecast-only --seeds 42 43 44 45 46 --epochs 5 --patience 2
+```
+
+**Extend an existing study.** If seeds 42–44 already have predictions and metrics in `runs/study-$market`, run the following command instead. It reuses those runs and trains only seeds 45 and 46. Use the same data, settings and model list. A checkpoints ZIP alone requires [replay](#checkpoint-replay) first.
+
+```bash
+scripts/study.sh --market "$market" --out "runs/study-$market" \
+  --forecast-only --seeds 42 43 44 45 46 --reuse-seeds 42 43 44
+```
+
+For five completed seeds, use `scripts/summary.sh --market "$market" --out "runs/study-$market" --forecast-only` to create the report once. Both commands write to `<market>/seeds-42-43-44-45-46-forecasts/` under `metrics/` and `plots/`. The existing three-seed and portfolio reports stay intact.
+
+- `per_seed.csv` has one row per model and seed. The tables give the mean and sample SD across independent fits, plus Rank IC for each seed. These runs share the same test period, so the dispersion describes initialization and training variability.
+- `ablations.csv` pairs the full model and each ablation by seed before summarizing differences. The heatmap and dendrogram use mean prediction correlations across the same seeds.
+- `--forecast-only` needs the plots extra. It skips both portfolio rules, requires no return horizon and works with `--from-checkpoints`.
 
 ## Checkpoint replay
 
-Replay the 51 selected checkpoints using only the test file. The example downloads the matching archive from this repository. Set `market=csi300` for the earlier panel. For a quick check, append `--models transalpha` to the study command.
+Use the 85 checkpoints for your market and download only the test split. For a quick check, append `--models transalpha` to the study command. To reproduce the older three-seed simulations, follow the [v0.5.0 replay guide](https://github.com/xybarnett/TransAlpha/blob/v0.5.0/docs/guide.md#checkpoint-replay).
 
 ```bash
-market=csi500
-tag=v0.5.0
-if [[ "$market" == csi300 ]]; then tag=v0.4.0; fi
+market=csi500  # or csi300
 out="runs/replay-$market"
 transalpha download --market "$market" --split test
-curl -fL -o "$market-checkpoints.zip" \
-  "https://github.com/xybarnett/TransAlpha/releases/download/$tag/$market-checkpoints.zip"
+base=https://github.com/xybarnett/TransAlpha/releases/download/v0.6.0
+curl -fL -o "$market-checkpoints.zip" "$base/$market-checkpoints.zip"
 python -m zipfile -e "$market-checkpoints.zip" "$out"
 scripts/study.sh --market "$market" --out "$out" --from-checkpoints \
-  --seeds 42 43 44 --horizon-bars 1 --cost-mode closed --cost-bps 10
+  --forecast-only --seeds 42 43 44 45 46
 ```
 
-Keep the results archive separate from this output directory. The script reads `checkpoints/<market>/<model>/seed-<seed>/best.pt`, then creates fresh predictions, metrics, weights and figures. Small numerical differences can occur across devices.
+Keep the results archive separate from this output directory. The script reads `checkpoints/<market>/<model>/seed-<seed>/best.pt`, then creates fresh predictions, forecast metrics and figures. Small numerical differences can occur across devices.
 
 <details>
-<summary>CSI 500 replay check and software versions</summary>
+<summary>Earlier three-seed CSI 500 replay check and software versions</summary>
 
 We replayed the three full TransAlpha checkpoints on CPU with `--models transalpha --device cpu`. Each replay used all 3,857 test intervals. For each seed, the absolute differences from CUDA were below 0.000001 for IC, Rank IC, ICIR, Rank ICIR and the Sharpe ratios of both strategies. This check covers inference and portfolio construction. Training from scratch can vary by device.
 
@@ -38,6 +60,8 @@ We replayed the three full TransAlpha checkpoints on CPU with `--models transalp
 </details>
 
 ## Full study
+
+The following command reproduces the v0.5.0 three-seed simulation under its [one-bar assumption](data.md#return-timing). For a five-seed simulation, append 45 and 46 to the seed list and use a fresh output directory.
 
 ```bash
 market=csi500
@@ -115,7 +139,7 @@ scripts/ablations.sh --market "$market" --out "runs/ablate-$market" --seed 42 \
   "${fit[@]}" "${fees[@]}"
 ```
 
-[The single-seed runner](../srcs/ablations.py) compares the full model with denoising removed, temporal gating removed and mean pooling substituted for Smart Pooling. Mean pooling also reduces the output head’s input width from $2d$ to $d$. For both portfolios and paired changes over three seeds, use the full study. Each change is the variant’s metric minus the full model’s metric at the same seed.
+[The single-seed runner](../srcs/ablations.py) compares the full model with denoising removed, temporal gating removed and mean pooling substituted for Smart Pooling. Mean pooling also reduces the output head’s input width from $2d$ to $d$. For five paired forecast comparisons, use the [five-seed study](#five-seed-forecasts). The [full study](#full-study) also computes both portfolios. Each change is the variant’s metric minus the full model’s metric at the same seed.
 
 ## Optimize
 
@@ -148,7 +172,7 @@ with h5py.File(path) as h:
 
 ## Visualize
 
-The full study generates all charts. For a subset in a completed study, compare the two portfolio rules separately.
+The five-seed study generates forecast tables and similarity plots. The full study also generates portfolio charts. For a subset in a completed full study, compare the two portfolio rules separately.
 
 ```bash
 out="runs/study-$market"
@@ -165,6 +189,8 @@ For independently completed runs, use `scripts/summary.sh --market "$market" --o
 | `checkpoints/<market>/<model>/seed-<n>/` | Selected `best.pt` |
 | `predictions/…`, `weights/…` | Compressed scores and one weight matrix per rule |
 | `metrics/…` | Configuration, history, interval metrics and the two fee-adjusted ledgers |
+| `metrics/<market>/seeds-42-43-44-45-46-forecasts/` | Per-seed forecasts, main and ablation tables, correlations and settings |
+| `plots/<market>/seeds-42-43-44-45-46-forecasts/` | Ranked tables with per-seed Rank IC, heatmap and dendrogram |
 | `metrics/<market>/seeds-42-43-44/` | Individual seeds, daily P&L, means and sample SDs. The `_optimized` suffix identifies CVXPY tables |
 | `plots/<market>/seeds-42-43-44/` | [Ranked tables](../srcs/tables.py), [P&L](../srcs/pnl.py), [heatmap and tree](../srcs/plot.py) in light and dark PNG plus print PDF |
 
