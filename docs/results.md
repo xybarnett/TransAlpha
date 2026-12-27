@@ -28,7 +28,7 @@ Each run scores 3,857 cross sections. The left columns summarize prediction qual
 
 The following tables use the five-seed predictions and the original reporting calculation with name-dependent adjustments removed. Each signal contributes the median return of the high-score group minus that of the low-score group. We average 16 spreads per signal day and deduct 0.1%. These labels overlap. The statistics describe separation between groups and ignore stock weights. See the [replay command](guide.md#median-spread-replay) and the [separate accounts using observed prices](portfolios.md).
 
-The historical IR formula is labeled **AR/Vol**. Turnover counts changes in group membership. For TransAlpha the daily averages before the deduction were 20.39 bp on each market, rounded to two decimal places. After the 10 bp deduction the remaining spread was about 10.39 bp. We multiply the daily mean by 242 and compute ratios separately per seed. [Historical replay](../legacy/README.md) also supports the private archive.
+The [main tables](../README.md#portfolio-performance) use the same headings as these release figures. AR/Vol divides AR by annualized spread volatility. This is the historical script’s IR formula and uses no benchmark. Turnover counts changes in group membership. For TransAlpha the daily averages before the deduction were 20.39 bp on each market, rounded to two decimal places. After the 10 bp deduction the remaining spread was about 10.39 bp. We multiply the daily mean by 242 and compute ratios separately per seed. [Historical replay](../legacy/README.md) also supports the private archive.
 
 ### CSI 300
 
@@ -103,4 +103,4 @@ For each seed, align scores by stock and timestamp and compute pairwise Pearson 
 )
 ```
 
-Under `runs/released-<market>/`, open `historical/<market>/main.csv` and `ablations.csv` for the primary comparison. The same folder contains individual seeds and daily spreads. In `metrics/<market>/seeds-42-43-44-45-46/`, `forecasts.csv` summarizes forecasts and `risk.csv` separates the before-fee and after-fee portfolios. The `checks/` folder contains the per-run verification results. Extract the optional weights ZIP under the same root for the [HDF5 example](guide.md#optimize).
+Under `runs/released-<market>/`, open `historical/<market>/main.csv` and `historical/<market>/ablations.csv` for the primary comparison. The same folder contains individual seeds and daily spreads. In `metrics/<market>/seeds-42-43-44-45-46/`, `forecasts.csv` summarizes forecasts and `risk.csv` separates the before-fee and after-fee portfolios. The `checks/` folder contains the per-run verification results. Extract the optional weights ZIP under the same root for the [HDF5 example](guide.md#optimize).
