@@ -54,7 +54,7 @@ scripts/replay_spreads.sh --market "$market" --study "runs/forecast-$market" \
 
 The [implementation](../legacy/spreads.py) drops the initial isolated signal to keep 241 full days. At each time, split stocks strictly above and below the median prediction. Take the median supplied return in the higher group minus the median in the lower group, then deduct 0.001. Averaging 16 such observations gives the daily spread. For each seed, compute the following statistics.
 
-| Release heading | Paper | Original formula without name adjustments | Released CSV field |
+| Release heading | Paper | Spread formula | Released CSV field |
 | --- | --- | --- | --- |
 | AR | AR | Mean daily spread × 242 | `annual_return` |
 | AR/Vol | IR | AR divided by annualized spread volatility | `return_to_volatility` |
@@ -64,7 +64,7 @@ The [implementation](../legacy/spreads.py) drops the initial isolated signal to 
 
 Annualized volatility is the sample SD of daily spreads × √242. The original script calls AR/Vol “IR”. It uses the spread’s own volatility without a benchmark or tracking error. Each seed’s ratios are computed before averaging.
 
-Read `main.csv` and `ablations.csv` for means and sample SDs across seeds. `per_seed.csv` and `daily_spreads.csv.gz` preserve the inputs to these summaries. No model or market name affects these calculations. The original [overlapping labels](data.md#return-timing) describe group separation and carry no portfolio weights. The [trading supplement](portfolios.md) simulates both allocations using actual prices.
+Read `main.csv` and `ablations.csv` for means and sample SDs across seeds. `per_seed.csv` and `daily_spreads.csv.gz` preserve the inputs to these summaries. The original [overlapping labels](data.md#return-timing) describe group separation and carry no portfolio weights. The [trading supplement](portfolios.md) simulates both allocations using actual prices.
 
 ## Checkpoint replay
 
@@ -207,6 +207,14 @@ $$
 
 The signal is the current forecast’s cross-sectional z-score. Each weight is capped at 1% in absolute value. The diagonal risk term uses each stock’s sample variance of observed close-to-close changes over up to 64 slots through the signal close, divided by the median positive variance. Missing estimates use median risk and relative variance has a floor of 0.05. The change penalty compares successive targets. The risk coefficient is 250 and the weight-change penalty is 100. Realized fees are deducted separately. See [return timing](data.md#return-timing) before interpreting performance.
 
+### Release and replay precision
+
+The README reports the [v0.7.0 archives](https://github.com/xybarnett/TransAlpha/releases/tag/v0.7.0). Use the [tagged optimizer](https://github.com/xybarnett/TransAlpha/blob/v0.7.0/srcs/optimize.py) to inspect the exact release implementation. In the current code a constant window has zero variance and stays out of the median of positive variances.
+
+For 600027.SH at 14:15 and 14:30 on 24 July 2024, the 64-slot windows had three and two observed moves respectively, all zero. Rolling subtraction left a small positive residual in the release. The [regression test](../tests/test_study.py) compares both cross sections with direct sample variances. Replaying the affected CSI 300 targets from the first changed signal moved each seed’s cumulative net return by less than 0.0001 percentage points. All ranks stayed the same. At table precision, Autoformer’s mean net AR changes from −11.07% to −11.06%. CSI 500 was unaffected.
+
+### Inspect targets
+
 Inspect the first allocation from the single-seed example, or change the path to a downloaded weights archive.
 
 ```python
@@ -231,14 +239,14 @@ We calculate metrics for each seed separately over 241 trading days, then report
 | Metric | Calculation |
 | --- | --- |
 | AR | Average daily net return × 242. The geometric annual return appears separately in `risk.csv`. |
-| AR/Vol | Divide AR by the sample SD of daily returns × √242. This is the underlying ratio used by the historical script before its name-based adjustments. |
+| AR/Vol | Divide AR by the sample SD of daily returns × √242. |
 | Sharpe | Subtract the original 2% annual hurdle from AR and divide by annual volatility. Cash earns zero. |
 | Portfolio IR | Unavailable. The supplied files contain no reference return series. JSON stores null and CSV cells are empty. ICIR and Rank ICIR are separate forecast statistics. |
 | MDD | Largest percentage decline from a previous high in daily net wealth, including initial capital. |
 | Turnover | Average of (purchases + sales) divided by twice the previous account value per 15-minute interval, including entry and final exits. |
 | Cumulative return | Final wealth divided by initial wealth, minus one. The plot averages separately compounded seed paths. |
 
-We use each strategy’s own returns to estimate volatility. Multipliers based on the model and market names remain confined to [historical replay](../legacy/README.md). The historical script averaged 16 median spreads per day and deducted a flat 0.1% from each spread. Its daily average therefore included a flat 0.1% deduction. The revised account measures gains on held shares and charges the paper’s fee on the actual amount closed. Turnover measures traded value, which captures changes in position sizes within each side.
+We use each strategy’s own returns to estimate volatility. The [historical audit](../legacy/README.md#reading-the-comparison) records differences from the paper. The historical script averaged 16 median spreads per day and deducted a flat 0.1% from each spread. Its daily average therefore included a flat 0.1% deduction. The revised account measures gains on held shares and charges the paper’s fee on the actual amount closed. Turnover measures traded value, which captures changes in position sizes within each side.
 
 Conventional √242 scaling assumes uncorrelated daily returns. See [Sharpe’s discussion of time aggregation](https://web.stanford.edu/~wfsharpe/art/sr/sr.htm). These are hypothetical portfolios with fractional trades. They omit latency, price-limit queues, slippage, borrowing costs and [restrictions on same-day resale and short selling](https://www.hkex.com.hk/-/media/HKEX-Market/Mutual-Market/Stock-Connect/Getting-Started/Information-Booklet-and-FAQ/StockConnectFeb2024.pdf#page=6). The source panels alone cannot establish when every proprietary factor first became available.
 

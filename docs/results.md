@@ -34,14 +34,14 @@ The [main tables](../README.md#median-spread) use the same headings as these rel
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../plots/readme/csi300/legacy_main-dark.png">
-  <img src="../plots/readme/csi300/legacy_main.png" width="910" alt="CSI 300 historical median-spread statistics without name adjustments">
+  <img src="../plots/readme/csi300/legacy_main.png" width="910" alt="CSI 300 historical median-spread statistics across five seeds">
 </picture>
 
 ### CSI 500
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../plots/readme/csi500/legacy_main-dark.png">
-  <img src="../plots/readme/csi500/legacy_main.png" width="910" alt="CSI 500 historical median-spread statistics without name adjustments">
+  <img src="../plots/readme/csi500/legacy_main.png" width="910" alt="CSI 500 historical median-spread statistics across five seeds">
 </picture>
 
 ## Prediction similarity

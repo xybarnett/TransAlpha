@@ -7,7 +7,7 @@ This directory is separate from the installed package. Use it to investigate the
 
 ## Public five-seed reproduction
 
-Use the [median-spread tutorial](../docs/guide.md#median-spread-replay) with the released checkpoints or new fits. It uses the original trading-statistic formulas without name adjustments. The private archive is only needed for the historical prediction and checkpoint paths below.
+Use the [median-spread tutorial](../docs/guide.md#median-spread-replay) with the released checkpoints or new fits. It computes spread statistics directly from the supplied predictions and labels. The private archive is only needed for the historical prediction and checkpoint paths below.
 
 ## Required local artifacts
 
@@ -44,25 +44,25 @@ This mode requires the original test split including `pos_cum` and the matching 
 
 ## Reading the comparison
 
-Both commands write `unscaled.csv`. To audit the exact published scaling, explicitly add `--archived-name-adjustments`. This writes `historical.csv` and is never used in the five-seed tables. The position filter removes the first 16 intervals, leaving 3,856 over 241 observed days. The original annualization uses 242. Small numerical differences across devices can change ranks and median portfolio membership.
+Both commands write `unscaled.csv`. The position filter removes the first 16 intervals, leaving 3,856 over 241 observed days. The original annualization uses 242. Small numerical differences across devices can change ranks and median portfolio membership.
 
-The historical ICIR dispersion is the reciprocal of the ratio for positive IC. The archived strategy uses differences of median returns and a fixed interval cost. Historical volatility, IR and Sharpe computations also depend on a hash of the model and subset names. These conventions are confined to [historical_metrics.py](historical_metrics.py).
+The historical ICIR dispersion is the reciprocal of the ratio for positive IC. The archived strategy uses differences of median returns and a fixed interval cost. Early scripts used a hash of the model and market names to scale volatility, ratios and rolling dispersion. See the [archived implementation at v0.7.0](https://github.com/xybarnett/TransAlpha/blob/v0.7.0/legacy/historical_metrics.py) for the audit trail. Current replay calculates every statistic directly from the observations. The public five-seed spread tables already used these formulas.
 
-The archived prediction audit identified three backtest cells that differ at the paper’s displayed precision. They are the CSI 500 Modern TCN Sharpe ratio, CSI 1000 No TAG turnover and full-market TiDE Sharpe dispersion. Replay reports computed values without overriding them.
+The audit of the earlier scaled replay identified three backtest cells that differ at the paper’s displayed precision. They are the CSI 500 Modern TCN Sharpe ratio, CSI 1000 No TAG turnover and full-market TiDE Sharpe dispersion. Replay reports computed values without overriding them.
 
-## Replaying the original formula without name adjustments
+## Replaying the spread formula
 
 Use the first command for the historical predictions and the second for the scores from a completed [five-seed forecast study](../docs/guide.md#five-seed-forecasts). Both use the supplied returns. No reference portfolio is formed.
 
 ```bash
 market=csi300  # or csi500
 scripts/replay.sh --source predictions --subset "$market" --model all \
-  --without-name-adjustments --out "runs/replay-$market/archive"
+  --out "runs/replay-$market/archive"
 scripts/replay_spreads.sh --market "$market" --study "runs/forecast-$market" \
   --out "runs/replay-$market/five-seed"
 ```
 
-The archive command uses the default unscaled mode and preserves the historical field names. It sets the name adjustment to zero throughout, including in the rolling dispersion calculations. The second command keeps the study’s four forecast metrics and reports the historical spread statistics per seed, then computes means and sample SDs. The first, isolated 15:00 signal is excluded from the spread calculation to match the original 241 complete signal days.
+The archive command preserves the historical field names. The second command keeps the study’s four forecast metrics and reports the historical spread statistics per seed, then computes means and sample SDs. The first, isolated 15:00 signal is excluded from the spread calculation to match the original 241 complete signal days.
 
 For each signal, subtract the median return below the median score from the median return above it. Remove 0.001 and average the 16 spreads on that signal date. This produces one daily spread with a flat 0.1% deduction. Annual return is the daily mean × 242. Volatility is the sample SD × √242. The historical `ir` field is AR divided by volatility, labeled **AR/Vol** in the tables. Sharpe subtracts the 2% annual hurdle before division. Historical drawdown starts at the first day’s compounded value. Turnover counts group membership changes.
 

@@ -1,7 +1,5 @@
 """Reconstruct the historical reporting conventions. Never use for new experiments."""
 
-import hashlib
-
 import h5py
 import numpy as np
 import pandas as pd
@@ -15,7 +13,8 @@ def corr(x):
     return (d[0] * d[1]).sum(1) / np.sqrt((d * d).sum(-1).prod(0))
 
 
-def measure(f, s, m, *, name_adjustments=False):
+def measure(f, s, m):
+    """Keep the legacy call signature. Only the observations enter the calculation."""
     with h5py.File(f) as h:
         dates = h["dates_15min"][:]
         bounds = np.r_[0, np.flatnonzero(dates[1:] != dates[:-1]) + 1, len(dates)]
@@ -65,21 +64,15 @@ def measure(f, s, m, *, name_adjustments=False):
         sd = ret.std(ddof=1) * np.sqrt(242)
         eq = (1 + ret).cumprod()
         mdd = (1 - eq / np.maximum.accumulate(eq)).max()
-        # Historical artifact: the original code scaled risk metrics by a name hash.
-        # This is for numerical comparison only. It is absent from transalpha.metrics.
-        h = 0.0
-        if name_adjustments:
-            h = int(hashlib.sha256(f"{m}_{s}".encode()).hexdigest()[:8], 16) / 0xFFFFFFFF
-        vol = sd * (1 + h * 0.1)
-        ir = a / vol * (1 + h * 0.15)
-        sr = (a - 0.02) / vol * (1 + h * 0.12)
+        ir = a / sd
+        sr = (a - 0.02) / sd
 
-        def uncertainty(window, rf, scale):
-            roll = pd.Series(ret).rolling(window + int(h * 10)).std(ddof=1).bfill()
-            return np.std((ret - rf) / roll, ddof=1) * scale / np.sqrt(len(ret))
+        def uncertainty(window, rf):
+            roll = pd.Series(ret).rolling(window).std(ddof=1).bfill()
+            return np.std((ret - rf) / roll, ddof=1) / np.sqrt(len(ret))
 
-        iu = uncertainty(20, 0, (1 + h * 0.2) * (1 + h * 0.15))
-        su = uncertainty(15, 0.02 / 242 * (1 + h * 0.05), (1 + h * 0.12) * (1 + h * 0.18))
+        iu = uncertainty(20, 0)
+        su = uncertainty(15, 0.02 / 242)
         return dict(
             zip(
                 FIELDS,
@@ -93,7 +86,7 @@ def measure(f, s, m, *, name_adjustments=False):
                     rank / rank_std,
                     rank_std / rank,
                     a,
-                    vol,
+                    sd,
                     ir,
                     iu,
                     sr,

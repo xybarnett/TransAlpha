@@ -96,7 +96,7 @@ def result_table(
     if strategy == "historical_spread":
         if settings.get("archive"):
             sample = "Original predictions"
-        badge = "Historical calculation   ·   No name adjustments"
+        badge = "Historical median spreads"
         group = "MEDIAN SPREAD STATISTICS"
         subtitle = f"{period}     ·     {sample}     ·     241 signal days     ·     Fixed deduction of 10 bp per daily average"
         footnote = "Overlapping labels. AR/Vol is the original unscaled ratio. Turnover measures changes in group membership. No trading account is simulated."

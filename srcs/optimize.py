@@ -14,7 +14,10 @@ from .config import reserve
 def relative_variance(close, lookback, floor):
     """At close t, use only observed close-to-close moves ending at or before t."""
     moves = pd.DataFrame(close).pct_change(fill_method=None)
-    var = moves.rolling(lookback, min_periods=2).var()
+    windows = moves.rolling(lookback, min_periods=2)
+    # Rolling subtraction can leave a positive residue after the last distinct
+    # move expires. A constant window must not enter the positive-variance median.
+    var = windows.var().mask(windows.min().eq(windows.max()), 0.0)
     scale = var.where(var > 0).median(axis=1)
     relative = var.div(scale, axis=0).fillna(1.0)
     return np.maximum(relative.to_numpy(), floor)

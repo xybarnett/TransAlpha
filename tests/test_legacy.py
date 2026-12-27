@@ -20,10 +20,8 @@ def test_name_free_spread_replay():
     replay = runpy.run_path(str(legacy / "historical_metrics.py"))["measure"]
     measure = runpy.run_path(str(legacy / "spreads.py"))["measure"]
     raw = replay(archive, "csi300", "transalpha")
-    assert raw == replay(archive, "csi500", "dlinear", name_adjustments=False)
-    original = replay(archive, "csi300", "transalpha", name_adjustments=True)
-    for key in ("ic", "rank_ic", "icir", "rank_icir", "ar", "mdd", "turnover"):
-        assert original[key] == raw[key]
+    # Reuse the identical HDF5 input with a different model and market label.
+    assert raw == replay(archive, "csi500", "dlinear")
     assert raw["ir"] == pytest.approx(raw["ar"] / raw["ar_sd"])
     assert raw["sharpe"] == pytest.approx((raw["ar"] - 0.02) / raw["ar_sd"])
     with h5py.File(archive) as h:

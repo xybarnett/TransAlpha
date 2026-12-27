@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from transalpha.cli import main
-from transalpha.config import DEFAULTS, Run
+from transalpha.config import DEFAULTS, Run, data_root
 from transalpha.optimize import relative_variance
 from transalpha.study import validate_study
 from transalpha.summary import collect
@@ -29,6 +29,28 @@ def test_risk_uses_completed_bars_only(priced_market):
         moves = prefix[-8:] / prefix[-9:-1] - 1
         var = moves.var(axis=0, ddof=1)
         np.testing.assert_allclose(risk[t], np.maximum(var / np.median(var[var > 0]), 0.05))
+
+
+def test_constant_moves_do_not_shift_risk_scale():
+    """The last nonzero move for 600027.SH left the window on 24 July 2024."""
+    path = data_root() / "processed/csi300/execution.h5"
+    if not path.exists():
+        pytest.skip("Requires the released CSI 300 execution prices")
+    with h5py.File(path) as h:
+        names = h["ticker"].asstr()[:].tolist()
+        times = h["time"].asstr()[:].tolist()
+        start = times.index("20240724_141500")
+        close = h["close"][: start + 2]
+    risk = relative_variance(close, 64, 0.05)
+    for t in (start, start + 1):
+        moves = close[t - 63 : t + 1] / close[t - 64 : t] - 1
+        flat = moves[:, names.index("600027.SH")]
+        assert np.isfinite(flat).sum() >= 2 and np.nanmax(abs(flat)) == 0
+        valid = np.isfinite(moves).sum(axis=0) >= 2
+        var = np.nanvar(moves[:, valid], axis=0, ddof=1)
+        expected = np.maximum(var / np.median(var[var > 0]), 0.05)
+        np.testing.assert_allclose(risk[t, valid], expected, atol=1e-10, rtol=0)
+        np.testing.assert_array_equal(risk[t, ~valid], 1.0)
 
 
 @pytest.mark.parametrize("fee_bps", [0, 10])
