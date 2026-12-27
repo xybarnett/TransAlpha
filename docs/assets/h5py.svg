@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="91" height="34" viewBox="0 0 91 34" role="img" aria-label="h5py">
+  <rect x=".5" y=".5" width="90" height="33" rx="8" fill="#112338" stroke="#35516b"/>
+  <g transform="translate(10 7) scale(.82)" color="#c6adff" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" fill="none"><ellipse cx="12" cy="5" rx="8.6" ry="3.3"/><path d="M3.4 5v14c0 4.5 17.2 4.5 17.2 0V5M3.4 12c0 4.5 17.2 4.5 17.2 0"/></g>
+  <text x="36" y="21.6" fill="#f5f8fd" font-family="Arial,DejaVu Sans,sans-serif" font-size="13" font-weight="600" textLength="29" lengthAdjust="spacingAndGlyphs">h5py</text>
+  <path d="M75 20l7-7m-6 0h6v6" fill="none" stroke="#9aafc1" stroke-linecap="round" stroke-width="1.35"/>
+</svg>

@@ -1,4 +1,4 @@
-[TransAlpha](../README.md) / P&L · [Portfolio statistics](portfolios.md) · [Reproduce](guide.md#visualize) · [Supplement PDF](https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0/TransAlpha-portfolios.pdf)
+[TransAlpha](../README.md) / P&L · [Trading cost experiments](costs.md) · [Portfolio statistics](portfolios.md) · [Reproduce](guide.md#visualize) · [Supplement PDF](https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0/TransAlpha-portfolios.pdf)
 
 # Cumulative returns
 

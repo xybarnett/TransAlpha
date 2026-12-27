@@ -1,4 +1,4 @@
-[TransAlpha](../README.md) / [Main results](results.md) · [Component ablations](ablations.md) · [P&L](pnl.md) · [Supplement PDF](https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0/TransAlpha-portfolios.pdf)
+[TransAlpha](../README.md) / Portfolios · [Main results](results.md) · [Trading cost experiments](costs.md) · [Component ablations](ablations.md) · [P&L](pnl.md) · [Supplement PDF](https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0/TransAlpha-portfolios.pdf)
 
 # Observed-price portfolios
 

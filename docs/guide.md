@@ -66,6 +66,30 @@ Annualized volatility is the sample SD of daily spreads × √242. The original 
 
 Read `main.csv` and `ablations.csv` for means and sample SDs across seeds. `per_seed.csv` and `daily_spreads.csv.gz` preserve the inputs to these summaries. The original [overlapping labels](data.md#return-timing) describe group separation and carry no portfolio weights. The [trading supplement](portfolios.md) simulates both allocations using actual prices.
 
+## Evaluate one checkpoint
+
+Run the example from the repository root after activating the environment. It downloads the test split and the market checkpoint archive, then evaluates TransAlpha with seed 42. For CSI 500, set `market=csi500`. Choose a fresh output directory on each run.
+
+```bash
+(
+  set -euo pipefail
+  market=csi300
+  out="runs/quick-$market"
+  mkdir -p runs
+  mkdir "$out"
+  transalpha download --market "$market" --split test
+  base=https://github.com/xybarnett/TransAlpha/releases/download/v0.6.0
+  file="$market-checkpoints.zip"
+  curl -fsSL "$base/$file" -o "$out/$file"
+  (cd "$out" && curl -fsSL "$base/SHA256SUMS" | awk -v f="$file" '$2 == f' | sha256sum -c -)
+  python -m zipfile -e "$out/$file" "$out"
+  scripts/evaluate.sh --market "$market" --model transalpha --seed 42 --device auto --out "$out"
+  cat "$out/metrics/$market/transalpha/seed-42/evaluation.json"
+)
+```
+
+The archive contains 85 checkpoints for the selected market. The example loads one `best.pt` and writes `scores.h5` under `predictions/<market>/transalpha/seed-42/` in the output directory. The matching metrics folder contains `evaluation.json` and `intervals.csv.gz`. [Replay the full set of checkpoints](#checkpoint-replay).
+
 ## Checkpoint replay
 
 Use the 85 checkpoints for your market and download only the test split. For a smaller comparison, append `--models gru transalpha` to **both** commands that take a model list.
@@ -91,7 +115,7 @@ Use the 85 checkpoints for your market and download only the test split. For a s
 
 Keep the results archive separate from this output directory. The script reads `checkpoints/<market>/<model>/seed-<seed>/best.pt`, then creates fresh predictions, forecast metrics and figures. Small numerical differences can occur across devices.
 
-For both portfolios, add `transalpha download --market "$market" --split execution` immediately after the test download and omit `--forecast-only`. For just one checkpoint, follow the [quick start](../README.md#step-2--evaluate-a-released-checkpoint).
+For both portfolios, add `transalpha download --market "$market" --split execution` immediately after the test download and omit `--forecast-only`. For just one checkpoint, see [Evaluate one checkpoint](#evaluate-one-checkpoint).
 
 ## Full study
 
@@ -113,6 +137,37 @@ The [study](../srcs/study.py) fits 14 models and three ablations per seed using 
 - Choose three to five distinct seeds with `--seeds`. Select a subset with `--models gru transalpha`. ModernTCN and iTransformer are optional because they expand the feature dimension and require more compute. Use `--chunk-size` to bound memory for them.
 - The released studies use CPU for GRU and TimesNet and CUDA for the rest. `--device auto` falls back to CPU. Override with `--device cpu`, `cuda:0` or another visible GPU. Set `--threads` to control CPU parallelism.
 - Inspect defaults with `transalpha config`. Pass a partial JSON override with `--config`. `TRANSALPHA_DATA` overrides the configured data directory and explicit command-line options take precedence. Each stage supports `--help`.
+
+## Fit one model
+
+The following commands train and score a single model. Change the market, model and device in the first lines. The [released profiles](#released-settings) use five epochs at most and stop after two epochs without sufficient validation improvement.
+
+Leave `tune=no` to use the released settings. Set `tune=yes` to run the six-point example grid and read the selected pair from `tuning.json`.
+
+```bash
+(
+  set -euo pipefail
+  market=csi300
+  model=transalpha
+  seed=42
+  device=auto
+  tune=no
+  out="runs/fit-$market-$model-$seed-$tune"
+  for split in train val test; do
+    transalpha download --market "$market" --split "$split"
+  done
+  transalpha check --market "$market"
+  run=(--market "$market" --model "$model" --seed "$seed" --device "$device" --out "$out")
+  fit=(--epochs 5 --patience 2)
+  selected=()
+  if [[ "$tune" == yes ]]; then
+    scripts/tune.sh "${run[@]}" "${fit[@]}" --rates 0.00003 0.0001 0.001 --weight-decays 0 0.000001
+    selected=(--use-tuned)
+  fi
+  scripts/train.sh "${run[@]}" "${fit[@]}" "${selected[@]}"
+  scripts/evaluate.sh "${run[@]}"
+)
+```
 
 ## Released settings
 
@@ -154,7 +209,12 @@ Validation runs after every epoch. A Rank IC improvement greater than 0.00001 re
 
 ### Forward pass
 
-The [architecture figure](../plots/readme/architecture.png) follows [Section 3 and Algorithm 1](https://www.ijcai.org/proceedings/2026/0580.pdf#page=3) and the [current model](../models/transalpha.py). At a decision time, $N$ eligible stocks provide $L=16$ bars of $D=400$ factors. Hidden width $d$ is 64 for CSI 300 and 128 for CSI 500.
+<a href="../plots/readme/architecture.png"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../plots/readme/architecture-dark.png">
+  <img src="../plots/readme/architecture.png" width="860" alt="TransAlpha forward pass with cross-sectional denoising, temporal gating and Smart Pooling.">
+</picture></a>
+
+The diagram follows [Section 3 and Algorithm 1](https://www.ijcai.org/proceedings/2026/0580.pdf#page=3) and the [current model](../models/transalpha.py). At a decision time, $N$ eligible stocks provide $L=16$ bars of $D=400$ factors. Hidden width $d$ is 64 for CSI 300 and 128 for CSI 500.
 
 1. **Cross-sectional denoising** computes a mean across stocks at each lag and factor. A learned factor scale applies to residuals above the absolute threshold. Smaller residuals pass through unchanged. A second scale acts on the market mean.
 2. **Temporal attention gating** projects each factor vector to $d$ channels. Each stock gets a scalar score per bar. A softmax over time gives weights summing to one. The weight multiplies all channels at that bar.
@@ -192,6 +252,8 @@ scripts/ablations.sh --market "$market" --out "runs/ablate-$market" --seed 42 \
 [The single-seed runner](../srcs/ablations.py) compares TransAlpha with **w/o TAG** (remove temporal gating), **w/o CSD** (remove denoising) and **w/o SP** (substitute mean pooling). The optional `--portfolio` adds the equal-weight simulation. Mean pooling also reduces the output head’s input width from $2d$ to $d$. For five paired forecast comparisons, use the [five-seed study](#five-seed-forecasts). The [full study](#full-study) also computes both portfolios. Each change is the variant’s metric minus the full model’s metric at the same seed.
 
 ## Optimize
+
+[Released results and exploratory trading cost tests](costs.md) use the same 15-minute decisions. The commands below reproduce the released rule.
 
 ```bash
 scripts/optimize.sh "${run[@]}" "${fees[@]}" --lookback 64 \
@@ -260,7 +322,7 @@ market=csi500
 scripts/verify.sh --market "$market" --model transalpha --seed 42 --out "runs/tuned-$market"
 # After the forecast-only study in this guide
 scripts/summary.sh --verify-only --market "$market" --out "runs/forecast-$market" --forecast-only
-# After the full study in Step 3 of the README
+# After the full study above
 scripts/summary.sh --verify-only --market "$market" --out "runs/study-$market"
 ```
 

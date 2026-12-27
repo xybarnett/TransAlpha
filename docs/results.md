@@ -1,4 +1,4 @@
-[TransAlpha](../README.md) / Results · [Ablations](ablations.md) · [Portfolio supplement](portfolios.md) · [P&L](pnl.md) · [Report PDF](https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0/TransAlpha-2024.pdf)
+[TransAlpha](../README.md) / Results · [Ablations](ablations.md) · [CVXPY experiments](costs.md) · [Portfolio supplement](portfolios.md) · [P&L](pnl.md) · [Report PDF](https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0/TransAlpha-2024.pdf)
 
 # 2024 results
 

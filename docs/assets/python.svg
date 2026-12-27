@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="144" height="34" viewBox="0 0 144 34" role="img" aria-label="Python 3.10+">
+  <rect x=".5" y=".5" width="143" height="33" rx="8" fill="#112338" stroke="#35516b"/>
+  <g transform="translate(10 7) scale(.82)" color="#ffcf61" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" fill="none"><rect x="2" y="3.7" width="20" height="16.6" rx="4"/><path d="m7 9 3 3-3 3m6 0h4"/></g>
+  <text x="36" y="21.6" fill="#f5f8fd" font-family="Arial,DejaVu Sans,sans-serif" font-size="13" font-weight="600" textLength="82" lengthAdjust="spacingAndGlyphs">Python 3.10+</text>
+  <path d="M128 20l7-7m-6 0h6v6" fill="none" stroke="#9aafc1" stroke-linecap="round" stroke-width="1.35"/>
+</svg>

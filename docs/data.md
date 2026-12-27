@@ -18,7 +18,7 @@ Set `TRANSALPHA_DATA` to the parent of `processed/` before running any stage to 
 | Task | Minimum input |
 | --- | --- |
 | Read the [tables](../README.md#step-4--forecast-metrics) | No downloads. For offline CSVs use the [v0.7.0 results ZIP](results.md#inspect-an-archive). |
-| [Evaluate a checkpoint](../README.md#step-2--evaluate-a-released-checkpoint) | Test split and a matching v0.6.0 checkpoint |
+| [Evaluate a checkpoint](guide.md#evaluate-one-checkpoint) | Test split and a matching v0.6.0 checkpoint |
 | [Tune or train](guide.md#tune) | Train and validation splits. Add test to evaluate. |
 | [Backtest](guide.md#portfolio-metrics) | Test split, saved scores and matching `execution.h5`. Optimization produces its own weights. |
 
