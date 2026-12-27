@@ -30,7 +30,7 @@ Each comparison pairs TransAlpha with one change under the same seeds, training 
 
 ## Historical median spreads
 
-These tables apply the [main comparison’s original scoring rule](../README.md#portfolio-performance) with all name adjustments disabled. AR/Vol divides the annualized spread by its annualized volatility. Turnover measures group membership changes. Entries give the mean across seeds 42–46. The release figures below include sample SDs. [All formulas](guide.md#median-spread-replay)
+These tables apply the [main comparison’s original scoring rule](../README.md#median-spread). AR/Vol divides the annualized spread by its annualized volatility. Turnover measures group membership changes. Entries give the mean across seeds 42–46. The release figures below include sample SDs. [All formulas](guide.md#median-spread-replay)
 
 ### CSI 300
 

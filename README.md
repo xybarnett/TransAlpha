@@ -1,25 +1,20 @@
-<div align="center">
+# TransAlpha
 
-# TransAlpha: Lightweight Design Empowers Stock Return Forecasting
+**Lightweight Design Empowers Stock Return Forecasting**
 
-**Xiao Yang** · Carleton University · IJCAI 2026 Main Track
+Xiao Yang · Carleton University · [IJCAI 2026 Main Track](https://www.ijcai.org/proceedings/2026/580) · [Paper](https://www.ijcai.org/proceedings/2026/0580.pdf) · [Releases](https://github.com/xybarnett/TransAlpha/releases)
 
-[![Paper](https://img.shields.io/badge/IJCAI_2026-Paper-17365D?style=flat-square)](https://www.ijcai.org/proceedings/2026/580)
-[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-246B95?style=flat-square&logo=python&logoColor=white)](https://www.python.org/downloads/)
-[![Results](https://img.shields.io/badge/2024%20results-v0.7.0-006C62?style=flat-square)](https://github.com/xybarnett/TransAlpha/releases/tag/v0.7.0)
-[![MIT license](https://img.shields.io/badge/License-MIT-117865?style=flat-square)](LICENSE)
+TransAlpha ranks stocks every 15 trading minutes using 16 bars of history and 400 factors per stock. This public study evaluates 14 models and three component ablations on the CSI 300 and CSI 500 in 2024. Each model is trained with five seeds.
 
-</div>
+[Quick start](#step-1--quick-start) · [Checkpoints](#step-2--evaluate-a-released-checkpoint) · [Train](#step-3--train) · [Forecasts](#step-4--forecast-metrics) · [Median spread](#median-spread) · [Portfolios](#step-5--portfolio-performance) · [Similarity](#step-6--prediction-similarity) · [P&L](#step-7--cumulative-pl) · [Citation](#citation)
 
-Can a lightweight model rank stocks from short histories of high-dimensional factors? TransAlpha uses 16 bars of 400 factors to score stocks every 15 minutes. The public study compares 14 models and three ablations on CSI 300 and CSI 500 in 2024, with five training seeds.
+## Step 1 — Quick Start
 
-[Quick start](#quick-start) · [Data](#data-and-preprocessing) · [Tuning](#hyperparameter-tuning) · [Training](#training-and-evaluation) · [Forecasts](#forecast-metrics) · [Portfolio metrics](#portfolio-performance) · [Trading supplement](#trading-supplement) · [Citation](#citation)
+To inspect the results without running Python, start with [forecast accuracy](#step-4--forecast-metrics). For inference, install the package and proceed to Step 2. For a new fit, go directly to Step 3 after installation.
 
-## Quick start
+### Install
 
-To inspect results without installing anything, see the [forecast tables](#forecast-metrics) and [portfolio metrics](#portfolio-performance), or open the [main report](https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0/TransAlpha-2024.pdf).
-
-Use Bash and Python 3.10 or later. For CUDA, substitute the matching [PyTorch installation command](https://pytorch.org/get-started/locally/) for the CPU line. The `plots` extra installs Matplotlib and `portfolio` installs CVXPY and Clarabel.
+Use Bash and Python 3.10 or later. The following commands install the CPU build of PyTorch. For CUDA, replace the PyTorch command with the [appropriate installation command](https://pytorch.org/get-started/locally/).
 
 ```bash
 git clone https://github.com/xybarnett/TransAlpha.git
@@ -32,9 +27,33 @@ python -m pip check
 transalpha models
 ```
 
-### Evaluate a released checkpoint
+### Data and preprocessing
 
-Run from the repository root with the environment active. This example evaluates **one model and one seed**. Change `market` to `csi500` for the other panel. The ZIP contains all 85 checkpoints for that market. Only the test split and the selected `best.pt` are used.
+The public workflow starts with preprocessed HDF5 files. Raw cross sections are private. Each row represents one stock at one timestamp. Preprocessing filters unavailable observations, clips each factor at saved percentile bounds and standardizes it across stocks at each timestamp. The panel retains both the supplied forward return and its cross-sectional z-score.
+
+| Asset | CSI 300 | CSI 500 | When to use it |
+| --- | --- | --- | --- |
+| Preprocessed panels | [v0.2.0](https://github.com/xybarnett/TransAlpha/releases/tag/v0.2.0) | [v0.5.0](https://github.com/xybarnett/TransAlpha/releases/tag/v0.5.0) | Test for replay. Add train and validation for fitting. |
+| Model checkpoints | [ZIP](https://github.com/xybarnett/TransAlpha/releases/download/v0.6.0/csi300-checkpoints.zip) | [ZIP](https://github.com/xybarnett/TransAlpha/releases/download/v0.6.0/csi500-checkpoints.zip) | Evaluate a saved fit |
+| Execution prices | [HDF5](https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0/csi300-execution.h5) | [HDF5](https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0/csi500-execution.h5) | Simulate trades from saved scores |
+| Target weights | [ZIP](https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0/csi300-weights.zip) | [ZIP](https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0/csi500-weights.zip) | Inspect the `optimized` weights |
+| Results | [ZIP](https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0/csi300-results.zip) | [ZIP](https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0/csi500-results.zip) | Inspect metrics, ledgers and figures |
+
+The training period runs from 4 January 2021 to 28 September 2023, validation from 9 October to 29 December 2023, and testing from 2 January to 31 December 2024. The downloader assembles the release parts and verifies their hashes. By default it writes to `data/processed/<market>/`. Set `TRANSALPHA_DATA` to the parent of `processed/` to use another disk.
+
+For a full study, download one market and verify all four files locally. Step 2 needs only the test panel.
+
+```bash
+market=csi300  # or csi500
+transalpha download --market "$market"
+transalpha download --market "$market" --verify-only
+```
+
+[Data fields and timing](docs/data.md) · [Download and verify](docs/data.md#download-and-verify) · [Project layout](docs/guide.md#project-layout)
+
+## Step 2 — Evaluate a Released Checkpoint
+
+Run the example from the repository root after activating the environment. It downloads the test split and the market checkpoint archive, then evaluates TransAlpha with seed 42. For CSI 500, set `market=csi500`. Choose a fresh output directory on each run.
 
 ```bash
 (
@@ -54,42 +73,28 @@ Run from the repository root with the environment active. This example evaluates
 )
 ```
 
-The CLI finds `checkpoints/<market>/transalpha/seed-42/best.pt` under the output root. It saves `predictions/<market>/transalpha/seed-42/scores.h5` and timestamp correlations in `metrics/<market>/transalpha/seed-42/intervals.csv.gz`. Use a fresh output directory for each experiment. [Train from scratch](#training-and-evaluation) · [Replay all checkpoints](docs/guide.md#checkpoint-replay)
+The archive contains 85 checkpoints for the selected market. The example loads one `best.pt` and writes `scores.h5` under `predictions/<market>/transalpha/seed-42/` in the output directory. The matching metrics folder contains `evaluation.json` and `intervals.csv.gz`. [Replay the full set of checkpoints](docs/guide.md#checkpoint-replay).
 
-## Data and preprocessing
+## Step 3 — Train
 
-| Files | CSI 300 | CSI 500 | Purpose |
-| --- | --- | --- | --- |
-| Preprocessed HDF5 | [v0.2.0](https://github.com/xybarnett/TransAlpha/releases/tag/v0.2.0) | [v0.5.0](https://github.com/xybarnett/TransAlpha/releases/tag/v0.5.0) | Test for replay. Add train and validation for fitting. |
-| Model checkpoints | [ZIP](https://github.com/xybarnett/TransAlpha/releases/download/v0.6.0/csi300-checkpoints.zip) | [ZIP](https://github.com/xybarnett/TransAlpha/releases/download/v0.6.0/csi500-checkpoints.zip) | v0.6.0 validation winners |
-| Execution prices | [HDF5](https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0/csi300-execution.h5) | [HDF5](https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0/csi500-execution.h5) | Add to test data and saved scores for trading |
-| Portfolio weights | [ZIP](https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0/csi300-weights.zip) | [ZIP](https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0/csi500-weights.zip) | Inspect both allocation rules |
-| Results | [ZIP](https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0/csi300-results.zip) | [ZIP](https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0/csi500-results.zip) | Inspect metrics, ledgers and figures offline |
+### Optional hyperparameter tuning
 
-Each row holds one ticker at one timestamp. Preprocessing filtered trading status, missing prices and invalid factors, clipped factors to saved percentile bounds, then standardized each cross section. The panel stores both the supplied forward return and its cross-sectional z-score. Eligible stocks vary with coverage and the 16-bar history requirement.
+The 170 released fits used fixed profiles. The table lists the recorded learning rates and weight decays. The optional grid search below illustrates a separate experiment. The release contains no trial logs establishing a search optimum for these fits.
 
-Training spans 4 Jan 2021–28 Sep 2023, validation 9 Oct–29 Dec 2023 and testing 2 Jan–31 Dec 2024. **Signals arrive every 15 minutes. Labels span 17–32 bars.** Adjacent forecasts can share an exit date. Trading simulations use successive observed prices for each rebalance. The raw cross sections are private. Public reproduction starts with the released splits.
+| Models | Market | Learning rate | Weight decay |
+| --- | --- | ---: | ---: |
+| DLinear, RLinear, TiDE | Both | 0.001 | 0 |
+| GRU, DeepAR, TCN, TimesNet | Both | 0.001 | 0 |
+| Informer, Autoformer, PatchTST | Both | 0.001 | 0 |
+| Pyraformer, Crossformer, FEDformer | Both | 0.001 | 0 |
+| TransAlpha | CSI 300 | 0.001 | 0 |
+| TransAlpha | CSI 500 | 0.00003 | 0.000001 |
 
-[Fields, sample counts and timing](docs/data.md) · [Downloads and checksums](docs/data.md#download-and-verify) · [Project layout](docs/guide.md#project-layout)
+By default, the tuner searches learning rates 0.0001, 0.0003 and 0.001. An empty decay list retains the profile value. Each trial starts from the same seed. The highest mean validation Rank IC wins, with validation IC breaking ties.
 
-## Hyperparameter tuning
+### Fit and evaluate one model
 
-Tuning is optional. All 170 released fits used the fixed [profiles](srcs/defaults.json) below. The configurations and training histories record the values used. No trial logs establish a search range or an optimum for these fits.
-
-| Models | Tunable parameters | Released learning rate / weight decay | Search in the study | Checkpoint selection |
-| --- | --- | --- | --- | --- |
-| DLinear, RLinear, TiDE | LR, decay | 0.001 / 0 | Fixed | Rank IC, then IC |
-| GRU, DeepAR, TCN, TimesNet | LR, decay | 0.001 / 0 | Fixed | Rank IC, then IC |
-| Informer, Autoformer, PatchTST | LR, decay | 0.001 / 0 | Fixed | Rank IC, then IC |
-| Pyraformer, Crossformer, FEDformer | LR, decay | 0.001 / 0 | Fixed | Rank IC, then IC |
-| TransAlpha · CSI 300 | LR, decay | 0.001 / 0 | Fixed | Rank IC, then IC |
-| TransAlpha · CSI 500 | LR, decay | 0.00003 / 0.000001 | Fixed | Rank IC, then IC |
-
-The [optional grid search](srcs/tune.py) defaults to learning rates (LR) of 0.0001, 0.0003 and 0.001. An empty decay list keeps the profile’s weight decay. Each trial starts from the same seed. The best mean **validation** Rank IC wins, with validation IC breaking ties.
-
-## Training and evaluation
-
-This run uses the released defaults. Choose `auto`, `cpu` or a visible GPU such as `cuda:0`. Set `tune=yes` to try an **illustrative** six-point grid instead. The tuner writes `tuning.json` under the run’s metrics directory. Training reads the winning pair via `--use-tuned`.
+Leave `tune=no` to use the released settings. Set `tune=yes` to run the six-point example grid and read the selected pair from `tuning.json`.
 
 ```bash
 (
@@ -100,7 +105,9 @@ This run uses the released defaults. Choose `auto`, `cpu` or a visible GPU such 
   device=auto
   tune=no
   out="runs/fit-$market-$model-$seed-$tune"
-  for split in train val test; do transalpha download --market "$market" --split "$split"; done
+  for split in train val test; do
+    transalpha download --market "$market" --split "$split"
+  done
   transalpha check --market "$market"
   run=(--market "$market" --model "$model" --seed "$seed" --device "$device" --out "$out")
   fit=(--epochs 5 --patience 2)
@@ -114,91 +121,59 @@ This run uses the released defaults. Choose `auto`, `cpu` or a visible GPU such 
 )
 ```
 
-The verified [TransAlpha profiles](docs/guide.md#released-settings) use hidden widths of **64** for CSI 300 and **128** for CSI 500. Both use 0.5 dropout and Adam, with exponential learning-rate factors of 0.95 and 0.96 respectively. Training stops after two epochs without a Rank IC improvement above 0.00001, up to five epochs. The highest validation score determines `best.pt` even when a small gain does not reset patience.
+TransAlpha uses hidden widths of 64 and 128 for CSI 300 and CSI 500, respectively. Both profiles use Adam and 0.5 dropout. Training runs for at most five epochs with patience two. Early stopping uses a Rank IC improvement threshold of 0.00001. Checkpoint selection retains the highest validation score, including smaller improvements.
 
-### TransAlpha architecture
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="plots/readme/architecture-dark.png">
-  <img src="plots/readme/architecture.png" width="830" alt="TransAlpha forward pass showing stock mean and residual, learned time weights, last and maximum pooling, and the output head">
-</picture>
-
-*Figure 1.* The factor slices, time weights and hidden activations come from a CSI 300 checkpoint. Denoising operates across stocks. Each stock then gets its own attention weights over 16 bars. The output head combines the last gated state with each channel’s peak. [Equations and implementation notes](docs/guide.md#forward-pass)
+[Architecture · light](plots/readme/architecture.png) · [dark](plots/readme/architecture-dark.png) · [Released settings](docs/guide.md#released-settings) · [Forward pass](docs/guide.md#forward-pass)
 
 ### Reproduce both markets
 
-Train the fixed profiles and three ablations, then apply the [original scoring rule](docs/guide.md#median-spread-replay). To use the released checkpoints without retraining, follow [checkpoint replay](docs/guide.md#checkpoint-replay) through the final spread calculation.
+The following full study trains the models, evaluates predictions and runs the trading simulation. The final command produces the separate median-spread diagnostic. Use the [checkpoint workflow](docs/guide.md#checkpoint-replay) instead to skip training. Include the execution split and omit `--forecast-only` for portfolio results.
 
 ```bash
-for market in csi300 csi500; do
-  for split in train val test; do transalpha download --market "$market" --split "$split"; done
-  scripts/study.sh --market "$market" --out "runs/forecast-$market" --device auto \
-    --forecast-only --seeds 42 43 44 45 46 --epochs 5 --patience 2
-  scripts/replay_spreads.sh --market "$market" --study "runs/forecast-$market" \
-    --out "runs/spreads-$market"
-done
+(
+  set -euo pipefail
+  for market in csi300 csi500; do
+    transalpha download --market "$market"
+    transalpha check --market "$market"
+    scripts/study.sh --market "$market" --out "runs/study-$market" --device auto \
+      --seeds 42 43 44 45 46 --epochs 5 --patience 2 --min-delta 0.00001 \
+      --cost-mode closed --cost-bps 10
+    scripts/replay_spreads.sh --market "$market" --study "runs/study-$market" \
+      --out "runs/study-spreads-$market"
+  done
+)
 ```
 
-The comparison and ablation tables are in `runs/spreads-<market>/main.csv` and `ablations.csv`. The same directory contains per-seed metrics and daily spreads. [Component ablations](docs/ablations.md) · [Heatmaps and dendrograms](docs/results.md#prediction-similarity)
+[Check the results](docs/guide.md#check-the-results) · [Component ablations](docs/ablations.md)
 
-## Forecast metrics
+## Step 4 — Forecast Metrics
 
-These [v0.7.0 results](https://github.com/xybarnett/TransAlpha/releases/tag/v0.7.0) use five independently trained seeds (42–46) over the same 2024 test period. The [historical audit](legacy/README.md) documents how the public study differs from the archived [IJCAI runs](https://www.ijcai.org/proceedings/2026/580).
+The [v0.7.0 results](https://github.com/xybarnett/TransAlpha/releases/tag/v0.7.0) cover seeds 42–46 on the same 2024 test panel. IC measures the cross-sectional Pearson correlation between predictions and forward returns at each signal time. Rank IC uses their average ranks. ICIR and Rank ICIR divide the respective time-series means by their sample standard deviations. Each figure reports means and sample standard deviations across seeds. These describe training variability on a shared test period. The [historical audit](legacy/README.md) explains differences from the paper.
 
-At each of 3,857 signal times, IC is the Pearson correlation between scores and forward returns. Rank IC is the correlation of their average ranks. ICIR and Rank ICIR divide each time-series mean by its sample SD. Tables show **mean ± sample SD across seeds** to four decimals. The dispersion measures training variability.
+TransAlpha attained the highest mean Rank IC in both markets. Its mean Rank IC was **0.0725** on CSI 300 and **0.0644** on CSI 500. Select a figure to enlarge it.
 
-Rows follow descending mean Rank IC here and descending mean AR in the median-spread tables. **Bold**, ² and ³ mark the first three places in each column using unrounded means. Ties share their best rank. ↑ favors larger values and ↓ smaller ones.
+### CSI 300 · Forecast metrics
 
-### CSI 300 — Forecast Metrics
+<a href="plots/readme/csi300/forecasts.png"><picture><source media="(prefers-color-scheme: dark)" srcset="plots/readme/csi300/forecasts-dark.png"><img src="plots/readme/csi300/forecasts.png" alt="Forecast accuracy and per-seed Rank IC for 14 models on CSI 300" width="860"></picture></a>
 
-| Model | IC ↑ | Rank IC ↑ | ICIR ↑ | Rank ICIR ↑ |
-| --- | ---: | ---: | ---: | ---: |
-| TransAlpha | **0.0615 ± 0.0014** | **0.0725 ± 0.0045** | 0.3542 ± 0.0311³ | 0.3988 ± 0.0293² |
-| TCN | 0.0591 ± 0.0022² | 0.0666 ± 0.0027² | 0.3609 ± 0.0258² | **0.4038 ± 0.0135** |
-| Crossformer | 0.0529 ± 0.0036 | 0.0659 ± 0.0066³ | 0.3003 ± 0.0200 | 0.3765 ± 0.0180 |
-| Pyraformer | 0.0498 ± 0.0018 | 0.0640 ± 0.0058 | 0.2892 ± 0.0342 | 0.3588 ± 0.0182 |
-| Autoformer | 0.0535 ± 0.0109 | 0.0635 ± 0.0063 | 0.3391 ± 0.0509 | 0.3780 ± 0.0157 |
-| PatchTST | 0.0510 ± 0.0053 | 0.0626 ± 0.0048 | 0.3197 ± 0.0210 | 0.3630 ± 0.0162 |
-| RLinear | 0.0494 ± 0.0032 | 0.0623 ± 0.0043 | 0.3059 ± 0.0232 | 0.3671 ± 0.0155 |
-| Informer | 0.0511 ± 0.0040 | 0.0623 ± 0.0022 | 0.3248 ± 0.0240 | 0.3898 ± 0.0149³ |
-| DLinear | 0.0474 ± 0.0031 | 0.0616 ± 0.0055 | 0.2815 ± 0.0249 | 0.3432 ± 0.0180 |
-| TiDE | 0.0482 ± 0.0048 | 0.0616 ± 0.0042 | 0.2810 ± 0.0225 | 0.3590 ± 0.0324 |
-| TimesNet | 0.0481 ± 0.0067 | 0.0602 ± 0.0055 | 0.2933 ± 0.0334 | 0.3578 ± 0.0303 |
-| GRU | 0.0545 ± 0.0037³ | 0.0574 ± 0.0049 | **0.3705 ± 0.0212** | 0.3843 ± 0.0204 |
-| FEDformer | 0.0439 ± 0.0020 | 0.0533 ± 0.0028 | 0.3061 ± 0.0138 | 0.3295 ± 0.0128 |
-| DeepAR | 0.0374 ± 0.0038 | 0.0407 ± 0.0043 | 0.3259 ± 0.0259 | 0.3758 ± 0.0105 |
+### CSI 500 · Forecast metrics
 
-### CSI 500 — Forecast Metrics
+<a href="plots/readme/csi500/forecasts.png"><picture><source media="(prefers-color-scheme: dark)" srcset="plots/readme/csi500/forecasts-dark.png"><img src="plots/readme/csi500/forecasts.png" alt="Forecast accuracy and per-seed Rank IC for 14 models on CSI 500" width="860"></picture></a>
 
-| Model | IC ↑ | Rank IC ↑ | ICIR ↑ | Rank ICIR ↑ |
-| --- | ---: | ---: | ---: | ---: |
-| TransAlpha | 0.0584 ± 0.0031 | **0.0644 ± 0.0024** | 0.3483 ± 0.0333 | 0.3743 ± 0.0393 |
-| Informer | 0.0617 ± 0.0026³ | 0.0613 ± 0.0069² | 0.3880 ± 0.0195 | 0.4050 ± 0.0140 |
-| Autoformer | 0.0571 ± 0.0079 | 0.0596 ± 0.0059³ | 0.3944 ± 0.0413 | 0.4328 ± 0.0185 |
-| Crossformer | 0.0612 ± 0.0039 | 0.0587 ± 0.0078 | 0.3992 ± 0.0307 | 0.4079 ± 0.0267 |
-| TCN | **0.0630 ± 0.0045** | 0.0575 ± 0.0067 | 0.4241 ± 0.0282³ | 0.4397 ± 0.0263³ |
-| DLinear | 0.0493 ± 0.0039 | 0.0564 ± 0.0058 | 0.3010 ± 0.0122 | 0.3504 ± 0.0279 |
-| TiDE | 0.0498 ± 0.0037 | 0.0563 ± 0.0046 | 0.3560 ± 0.0263 | 0.4228 ± 0.0175 |
-| TimesNet | 0.0597 ± 0.0059 | 0.0560 ± 0.0062 | 0.3956 ± 0.0378 | 0.3727 ± 0.0314 |
-| RLinear | 0.0506 ± 0.0046 | 0.0556 ± 0.0054 | 0.3468 ± 0.0351 | 0.3924 ± 0.0135 |
-| PatchTST | 0.0572 ± 0.0036 | 0.0555 ± 0.0057 | 0.3745 ± 0.0207 | 0.3864 ± 0.0131 |
-| Pyraformer | 0.0545 ± 0.0048 | 0.0538 ± 0.0067 | 0.3371 ± 0.0323 | 0.3576 ± 0.0289 |
-| GRU | 0.0619 ± 0.0054² | 0.0523 ± 0.0078 | **0.4544 ± 0.0494** | 0.4429 ± 0.0540² |
-| FEDformer | 0.0510 ± 0.0062 | 0.0512 ± 0.0072 | 0.3464 ± 0.0351 | 0.3643 ± 0.0224 |
-| DeepAR | 0.0481 ± 0.0092 | 0.0427 ± 0.0076 | 0.4316 ± 0.0468² | **0.4480 ± 0.0161** |
+[Forecast results and definitions](docs/results.md#forecasts)
 
-## Portfolio performance
+### Median Spread
 
-These tables use the **original median-spread calculation** on the public five-seed forecasts. We disabled the adjustments based on model and market names. For each signal, subtract the median forward return below the median score from the median forward return above it. Average the 16 spreads for each day and deduct a fixed 0.1%. These 241 daily spreads measure group separation on overlapping labels. They ignore portfolio weights.
+At each signal, form two groups of stocks with scores strictly above and strictly below the cross-sectional median, excluding ties. Take the median forward return in the higher group minus the median forward return in the lower group, subtract the historical fixed deduction of 0.001, and average the 16 spreads within each day. We use 241 complete signal days, omitting the isolated first signal. The annualized spread (AR) scales the daily mean by 242.
 
-**AR** is the mean daily spread × 242. **AR/Vol** divides AR by annualized spread volatility. The original script calls this ratio IR and uses no benchmark. **Sharpe** subtracts a 2% annual hurdle from AR before dividing by volatility. **MDD** measures maximum drawdown and **Turnover** measures group membership changes. Each entry is the mean over five seeds.
+The forward labels overlap and span 17–32 bars. This diagnostic measures how well scores separate the two groups. It has no position sizes or trade ledger. The fixed deduction is part of the historical statistic. Step 5 uses a separate fee calculation based on executed trades.
 
-[Full tables with sample SD](docs/results.md#historical-median-spreads) · [Formulas and source fields](docs/guide.md#median-spread-replay) · [Ablations](docs/ablations.md#historical-median-spreads)
+The tables report five-seed means. **Bold**, ² and ³ identify the top three values in each column based on unrounded means. Arrows indicate the preferred direction. In these two tables, AR/Vol, Sharpe and drawdown describe the spread series. Turnover here measures changes in group membership. Ties share the best rank.
 
-### CSI 300 — Median spreads
+#### CSI 300 · Median spread
 
 | Model | AR ↑ | AR/Vol ↑ | Sharpe ↑ | MDD ↓ | Turnover ↓ |
-| --- | ---: | ---: | ---: | ---: | ---: |
+| :--- | ---: | ---: | ---: | ---: | ---: |
 | TransAlpha | **25.15%** | 2.385² | 2.191² | 8.03% | 12.15% |
 | TCN | 23.97%² | **2.694** | **2.468** | 6.28%³ | 21.90% |
 | Crossformer | 21.81%³ | 2.262³ | 2.051³ | 6.78% | 9.76% |
@@ -214,10 +189,10 @@ These tables use the **original median-spread calculation** on the public five-s
 | FEDformer | 12.74% | 1.362 | 1.147 | 9.08% | **4.17%** |
 | DeepAR | 7.16% | 1.221 | 0.854 | **5.57%** | 17.92% |
 
-### CSI 500 — Median spreads
+#### CSI 500 · Median spread
 
 | Model | AR ↑ | AR/Vol ↑ | Sharpe ↑ | MDD ↓ | Turnover ↓ |
-| --- | ---: | ---: | ---: | ---: | ---: |
+| :--- | ---: | ---: | ---: | ---: | ---: |
 | TransAlpha | **25.13%** | 2.417³ | 2.224³ | 6.06% | 13.15% |
 | Informer | 22.20%² | 2.412 | 2.191 | 5.37% | 14.66% |
 | Autoformer | 20.75%³ | 2.536² | 2.290² | 4.98% | 15.57% |
@@ -233,69 +208,29 @@ These tables use the **original median-spread calculation** on the public five-s
 | GRU | 12.81% | 1.833 | 1.501 | 4.54% | 14.00% |
 | DeepAR | 7.58% | 1.258 | 0.872 | 4.36%³ | 19.34% |
 
-## Trading supplement
+[Spread definitions](docs/guide.md#median-spread-replay) · [Full statistics](docs/results.md#historical-median-spreads)
 
-The [equal-weight and CVXPY simulations](docs/portfolios.md) track stock positions at observed prices. CVXPY is a later extension. After trading costs, both allocations lost money for TransAlpha in both markets. The [P&L curves](docs/pnl.md#after-fees) show these trading accounts separately from the median spreads above.
+### From rankings to trading outcomes
 
-[Reproduce both portfolios](docs/guide.md#full-study) · [Verify trading accounts](docs/guide.md#check-the-results) · [Supplement PDF](https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0/TransAlpha-portfolios.pdf)
+TransAlpha ranked first by annualized median spread in both markets. Its simulated net cumulative return ranked seventh on CSI 300 and eighth on CSI 500. The spread and account returns use different horizons and aggregation rules. Gross and net are cumulative CVXPY returns. Turnover is the mean per 15-minute interval.
 
-<details>
-<summary>Observed-price results for both markets · Four trading tables and two P&L figures</summary>
+| Market | Spread AR | Gross cumulative | Net cumulative | Net rank | Turnover |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| CSI 300 | 25.15% | 54.35% | −4.70% | 7/14 | 12.49% |
+| CSI 500 | 25.13% | 51.79% | −12.03% | 8/14 | 14.12% |
 
-Each rule uses the same scores, targeting 50% long above the median and 50% short below it. Ties have zero target weight. The account rebalances fully at the next bar’s open every 15 trading minutes. It pays **10 bp on exposure closed**, including reductions, the old side of reversals and liquidation at the final close. Positions without a final tradable quote remain at their last mark. Simulations assume fractional trades, intraday resale and available shorts.
+## Step 5 — Portfolio Performance
 
-The four tables report five-seed means, sorted by net cumulative return. **Bold**, ² and ³ mark the top three values in each column. Gross and net are cumulative returns. Net AR is the mean daily net return × 242. Net Sharpe divides AR less a 2% annual hurdle by annualized sample volatility. Net MDD is the largest decline from a daily peak including initial capital. Turnover averages (purchases + sales) / (2 × prior wealth) per interval. No portfolio benchmark was supplied. [Detailed statistics and ablations](docs/portfolios.md) · [Accounting and limitations](docs/guide.md#portfolio-metrics)
+The public study adds a CVXPY portfolio simulation to the original forecasting analysis. Every 15 trading minutes, the optimizer targets 50% long exposure above the median score and 50% short exposure below it. Each stock is capped at 1% of capital in absolute value. The objective rewards standardized scores and penalizes diagonal risk and squared changes from the previous target weights. Relative variances use up to 64 bars through the signal close. Variances are scaled by the median positive variance with a floor of 0.05. Missing estimates use 1. The risk coefficient is 250 and the target-change penalty is 100.
 
-### Equal Weight
+Each decision updates targets. Only the difference from existing holdings needs to trade. The simulation attempts to fill orders at the next bar’s open. Bars with missing quotes or zero volume cannot fill orders. Unfilled positions carry forward at the latest available mark. The 3,857 forecast timestamps yield 3,856 trading intervals over 241 days. The last signal has no subsequent opening price in the test period. When orders cannot fill, actual holdings can differ from targets. The ledger charges **10 basis points on closed exposure** for reductions, the closing leg of a reversal and executable final liquidations. It assumes fractional trades, intraday resale and access to short positions. These results describe a historical simulation.
 
-Each eligible stock gets an equal share of its side’s allocation.
+Gross and net are cumulative returns. Net AR annualizes the mean daily net return by 242. Net Sharpe uses a 2% annual hurdle. Net MDD includes initial wealth in the running peak. Turnover is the mean of purchases plus sales divided by twice the prior wealth per interval. The tables rank models by mean net cumulative return over five seeds. They use only `strategy=optimized` in the [results archives](docs/results.md#files). The data contain no benchmark return series, so we omit portfolio IR.
 
-#### CSI 300 — Equal Weight
-
-| Model | Gross ↑ | Net ↑ | Net AR ↑ | Net Sharpe ↑ | Net MDD ↓ | Turnover ↓ |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| FEDformer | 19.51% | **0.89%** | **1.01%** | **−0.181** | **5.04%** | **4.39%** |
-| Pyraformer | 24.10% | −0.03%² | 0.05%² | −0.406² | 6.00%² | 5.62%² |
-| TiDE | 22.20% | −4.70%³ | −4.96%³ | −1.444³ | 9.20%³ | 6.49%³ |
-| TimesNet | 23.25% | −4.87% | −5.23% | −1.616 | 9.51% | 6.80% |
-| Crossformer | 36.26% | −7.27% | −7.45% | −1.691 | 10.20% | 9.97% |
-| PatchTST | 27.36% | −9.80% | −10.27% | −2.168 | 11.55% | 8.96% |
-| TransAlpha | 41.60% | −12.10% | −12.80% | −2.612 | 14.19% | 12.36% |
-| GRU | 40.01% | −15.36% | −16.67% | −4.088 | 16.47% | 13.05% |
-| Informer | 38.96% | −15.96% | −17.33% | −3.732 | 16.71% | 13.03% |
-| Autoformer | 42.17%³ | −17.98% | −19.80% | −4.059 | 18.86% | 14.23% |
-| DLinear | 32.69% | −27.38% | −32.71% | −6.241 | 27.85% | 15.81% |
-| TCN | **56.83%** | −33.10% | −40.30% | −8.344 | 33.31% | 22.10% |
-| DeepAR | 26.92% | −36.85% | −46.20% | −13.050 | 36.94% | 18.12% |
-| RLinear | 45.55%² | −42.12% | −55.01% | −10.643 | 42.28% | 23.97% |
-
-#### CSI 500 — Equal Weight
+### CSI 300 · CVXPY
 
 | Model | Gross ↑ | Net ↑ | Net AR ↑ | Net Sharpe ↑ | Net MDD ↓ | Turnover ↓ |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| FEDformer | 18.04% | **−3.24%** | **−3.25%** | **−1.215** | **6.76%** | **5.16%** |
-| TimesNet | 22.97% | −3.68%² | −3.75%² | −1.318² | 7.12%² | 6.35%³ |
-| Pyraformer | 20.35% | −5.58%³ | −5.85%³ | −1.793³ | 8.92%³ | 6.34%² |
-| Crossformer | 36.23% | −11.61% | −12.30% | −3.120 | 13.32% | 11.22% |
-| PatchTST | 26.86% | −15.89% | −17.31% | −4.123 | 16.91% | 10.65% |
-| TiDE | 27.62% | −17.03% | −18.68% | −4.675 | 18.25% | 11.16% |
-| Autoformer | 46.85%³ | −20.21% | −22.63% | −5.323 | 20.93% | 15.80% |
-| GRU | 36.27% | −21.11% | −24.01% | −7.395 | 21.95% | 14.23% |
-| Informer | 39.76% | −21.32% | −23.97% | −5.458 | 21.99% | 14.89% |
-| TransAlpha | 30.61% | −22.07% | −24.95% | −5.002 | 23.10% | 13.39% |
-| DLinear | 34.41% | −29.54% | −35.32% | −7.306 | 29.82% | 16.81% |
-| TCN | **62.23%** | −35.36% | −43.72% | −11.120 | 35.46% | 23.86% |
-| DeepAR | 30.95% | −38.41% | −48.65% | −16.057 | 38.41% | 19.56% |
-| RLinear | 54.36%² | −45.66% | −61.54% | −14.159 | 45.70% | 27.15% |
-
-### CVXPY-Optimized Weights
-
-[CVXPY](https://www.cvxpy.org/) allocates each side using standardized scores, diagonal risk from up to 64 past bars and a quadratic penalty on target changes. Risk estimates end at the signal close. The absolute position cap is 1% per stock. [Objective and constraints](docs/guide.md#optimize)
-
-#### CSI 300 — CVXPY-Optimized Weights
-
-| Model | Gross ↑ | Net ↑ | Net AR ↑ | Net Sharpe ↑ | Net MDD ↓ | Turnover ↓ |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Pyraformer | 34.30% | **5.55%** | **5.58%** | **0.557** | 4.62%² | 6.25%² |
 | FEDformer | 26.89% | 3.37%² | 3.48%² | 0.276² | **4.41%** | **5.31%** |
 | TiDE | 30.74% | 1.53%³ | 1.51%³ | −0.207 | 6.53% | 6.58%³ |
@@ -311,10 +246,10 @@ Each eligible stock gets an equal share of its side’s allocation.
 | DeepAR | 35.17% | −33.06% | −40.36% | −9.958 | 33.20% | 18.24% |
 | RLinear | 64.31%² | −34.47% | −42.46% | −6.890 | 34.82% | 23.86% |
 
-#### CSI 500 — CVXPY-Optimized Weights
+### CSI 500 · CVXPY
 
 | Model | Gross ↑ | Net ↑ | Net AR ↑ | Net Sharpe ↑ | Net MDD ↓ | Turnover ↓ |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
 | TimesNet | 40.08% | **6.02%** | **6.00%** | **0.567** | **4.83%** | 7.24%³ |
 | Pyraformer | 34.67% | 2.79%² | 2.82%² | 0.066² | 6.15%² | **7.03%** |
 | Crossformer | 53.80% | −0.02%³ | 0.17%³ | −0.308³ | 6.96%³ | 11.17% |
@@ -330,29 +265,41 @@ Each eligible stock gets an equal share of its side’s allocation.
 | DeepAR | 44.73% | −37.08% | −46.63% | −11.181 | 37.15% | 21.58% |
 | RLinear | **102.98%** | −40.99% | −53.32% | −8.420 | 41.19% | 32.09% |
 
-### Cumulative portfolio performance
+Trading costs reversed TransAlpha's gross gains in both markets. On CSI 500, TimesNet had a smaller gross return than TransAlpha (40.08% versus 51.79%) and lower mean turnover (7.24% versus 14.12%). Its net return was 6.02%. The gross-to-net gap includes the effect of compounding. Turnover counts trades on both sides, while fees apply only to the portion that closes existing positions.
 
-For each model, compound each seed’s net daily returns separately, average the five wealth paths and subtract one. The account starts at the 2 January close and covers 3,856 trading intervals from 3 January through 31 December 2024. [Gross curves and individual models](docs/pnl.md) · [Data and checks](docs/results.md#files)
+[Optimization problem](docs/guide.md#optimize) · [Portfolio ledger](srcs/backtest.py) · [CVXPY implementation](srcs/optimize.py)
 
-#### CSI 300
+## Step 6 — Prediction Similarity
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="plots/readme/csi300/cumulative_net-dark.png">
-  <img src="plots/readme/csi300/cumulative_net.png" width="960" alt="CSI 300 cumulative net returns for 14 models in 2024, with equal weights above and CVXPY below. FEDformer led Equal Weight at +0.89% and Pyraformer led CVXPY at +5.55%.">
-</picture>
+For each seed, align predictions by ticker and timestamp and compute pairwise Pearson correlations. Average the five correlation matrices. The dendrogram uses average linkage with pairwise distance $1-r$. Select any panel to inspect model labels at full resolution.
 
-FEDformer led Equal Weight at **+0.89%** and Pyraformer led CVXPY at **+5.55%**. [Full size · light](plots/readme/csi300/cumulative_net.png) · [Dark](plots/readme/csi300/cumulative_net-dark.png)
+### CSI 300 · Prediction similarity
 
-#### CSI 500
+| Prediction correlation | Hierarchical clustering |
+| :---: | :---: |
+| <a href="plots/readme/csi300/heatmap.png"><picture><source media="(prefers-color-scheme: dark)" srcset="plots/readme/csi300/heatmap-dark.png"><img src="plots/readme/csi300/heatmap.png" alt="CSI 300 mean prediction correlations" width="398"></picture></a> | <a href="plots/readme/csi300/dendrogram.png"><picture><source media="(prefers-color-scheme: dark)" srcset="plots/readme/csi300/dendrogram-dark.png"><img src="plots/readme/csi300/dendrogram.png" alt="CSI 300 dendrogram of model predictions" width="398"></picture></a> |
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="plots/readme/csi500/cumulative_net-dark.png">
-  <img src="plots/readme/csi500/cumulative_net.png" width="960" alt="CSI 500 cumulative net returns for 14 models in 2024, with equal weights above and CVXPY below. FEDformer had the smallest Equal Weight loss at −3.24%, while TimesNet led CVXPY at +6.02%.">
-</picture>
+### CSI 500 · Prediction similarity
 
-FEDformer had the smallest Equal Weight loss at **−3.24%**, while TimesNet led CVXPY at **+6.02%**. [Full size · light](plots/readme/csi500/cumulative_net.png) · [Dark](plots/readme/csi500/cumulative_net-dark.png)
+| Prediction correlation | Hierarchical clustering |
+| :---: | :---: |
+| <a href="plots/readme/csi500/heatmap.png"><picture><source media="(prefers-color-scheme: dark)" srcset="plots/readme/csi500/heatmap-dark.png"><img src="plots/readme/csi500/heatmap.png" alt="CSI 500 mean prediction correlations" width="398"></picture></a> | <a href="plots/readme/csi500/dendrogram.png"><picture><source media="(prefers-color-scheme: dark)" srcset="plots/readme/csi500/dendrogram-dark.png"><img src="plots/readme/csi500/dendrogram.png" alt="CSI 500 dendrogram of model predictions" width="398"></picture></a> |
 
-</details>
+## Step 7 — Cumulative P&L
+
+Each CVXPY account starts with one unit of wealth. We compound daily net returns separately for each seed and average the five cumulative return paths for each model. The endpoint corresponds to the Net column in Step 5.
+
+### CSI 300 · Net cumulative return
+
+<a href="plots/readme/csi300/pnl_optimized.png"><picture><source media="(prefers-color-scheme: dark)" srcset="plots/readme/csi300/pnl_optimized-dark.png"><img src="plots/readme/csi300/pnl_optimized.png" alt="Full-period net returns for 14 CVXPY portfolios on CSI 300" width="860"></picture></a>
+
+**Pyraformer** finished highest at **+5.55%**. TransAlpha finished at −4.70%.
+
+### CSI 500 · Net cumulative return
+
+<a href="plots/readme/csi500/pnl_optimized.png"><picture><source media="(prefers-color-scheme: dark)" srcset="plots/readme/csi500/pnl_optimized-dark.png"><img src="plots/readme/csi500/pnl_optimized.png" alt="Full-period net returns for 14 CVXPY portfolios on CSI 500" width="860"></picture></a>
+
+**TimesNet** finished highest at **+6.02%**. TransAlpha finished at −12.03%.
 
 ## Citation
 
@@ -367,11 +314,8 @@ FEDformer had the smallest Equal Weight loss at **−3.24%**, while TimesNet led
   author    = {Yang, Xiao},
   booktitle = {Proceedings of the Thirty-Fifth International Joint Conference on Artificial Intelligence, {IJCAI-26}},
   publisher = {International Joint Conferences on Artificial Intelligence Organization},
-  editor    = {Diego Calvanese},
   pages     = {5209--5217},
   year      = {2026},
-  month     = {8},
-  note      = {Main Track},
   doi       = {10.24963/ijcai.2026/580},
   url       = {https://doi.org/10.24963/ijcai.2026/580}
 }

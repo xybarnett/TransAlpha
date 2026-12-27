@@ -2,7 +2,7 @@
 
 # Experiment guide
 
-After [installation](../README.md#quick-start), choose [five-seed forecasts](#five-seed-forecasts) and [median spreads](#median-spread-replay), [checkpoint replay](#checkpoint-replay), the [portfolio supplement](#full-study) or the [individual stages](#tune). Run Bash commands from the repository root. Each example uses its own output directory so completed runs stay intact.
+After [installation](../README.md#step-1--quick-start), choose [five-seed forecasts](#five-seed-forecasts) and [median spreads](#median-spread-replay), [checkpoint replay](#checkpoint-replay), the [portfolio supplement](#full-study) or the [individual stages](#tune). Run Bash commands from the repository root. Each example uses its own output directory so completed runs stay intact.
 
 ## Project layout
 
@@ -91,7 +91,7 @@ Use the 85 checkpoints for your market and download only the test split. For a s
 
 Keep the results archive separate from this output directory. The script reads `checkpoints/<market>/<model>/seed-<seed>/best.pt`, then creates fresh predictions, forecast metrics and figures. Small numerical differences can occur across devices.
 
-For both portfolios, add `transalpha download --market "$market" --split execution` immediately after the test download and omit `--forecast-only`. For just one checkpoint, follow the [quick start](../README.md#evaluate-a-released-checkpoint).
+For both portfolios, add `transalpha download --market "$market" --split execution` immediately after the test download and omit `--forecast-only`. For just one checkpoint, follow the [quick start](../README.md#step-2--evaluate-a-released-checkpoint).
 
 ## Full study
 
@@ -154,7 +154,7 @@ Validation runs after every epoch. A Rank IC improvement greater than 0.00001 re
 
 ### Forward pass
 
-The [architecture figure](../README.md#transalpha-architecture) follows [Section 3 and Algorithm 1](https://www.ijcai.org/proceedings/2026/0580.pdf#page=3) and the [current model](../models/transalpha.py). At a decision time, $N$ eligible stocks provide $L=16$ bars of $D=400$ factors. Hidden width $d$ is 64 for CSI 300 and 128 for CSI 500.
+The [architecture figure](../plots/readme/architecture.png) follows [Section 3 and Algorithm 1](https://www.ijcai.org/proceedings/2026/0580.pdf#page=3) and the [current model](../models/transalpha.py). At a decision time, $N$ eligible stocks provide $L=16$ bars of $D=400$ factors. Hidden width $d$ is 64 for CSI 300 and 128 for CSI 500.
 
 1. **Cross-sectional denoising** computes a mean across stocks at each lag and factor. A learned factor scale applies to residuals above the absolute threshold. Smaller residuals pass through unchanged. A second scale acts on the market mean.
 2. **Temporal attention gating** projects each factor vector to $d$ channels. Each stock gets a scalar score per bar. A softmax over time gives weights summing to one. The weight multiplies all channels at that bar.
@@ -250,9 +250,9 @@ Select the check that matches your run and output directory.
 market=csi500
 # After the single-seed optimization above
 scripts/verify.sh --market "$market" --model transalpha --seed 42 --out "runs/tuned-$market"
-# After the README forecast study
+# After the forecast-only study in this guide
 scripts/summary.sh --verify-only --market "$market" --out "runs/forecast-$market" --forecast-only
-# After the full study with trading portfolios
+# After the full study in Step 3 of the README
 scripts/summary.sh --verify-only --market "$market" --out "runs/study-$market"
 ```
 
