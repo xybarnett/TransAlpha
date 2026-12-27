@@ -17,8 +17,8 @@ Set `TRANSALPHA_DATA` to the parent of `processed/` before running any stage to 
 
 | Task | Minimum input |
 | --- | --- |
-| Read the [tables](../README.md#step-4--forecast-metrics) | No downloads. For offline CSVs use the [v0.7.0 results ZIP](results.md#inspect-an-archive). |
-| [Evaluate a checkpoint](guide.md#evaluate-one-checkpoint) | Test split and a matching v0.6.0 checkpoint |
+| Read the [tables](../README.md#step-4--forecast-metrics) | No downloads. For offline CSVs use the [v0.8.0 results ZIP](results.md#inspect-an-archive). |
+| [Evaluate a checkpoint](guide.md#evaluate-one-checkpoint) | Test split and a matching v0.8.0 checkpoint |
 | [Tune or train](guide.md#tune) | Train and validation splits. Add test to evaluate. |
 | [Backtest](guide.md#portfolio-metrics) | Test split, saved scores and matching `execution.h5`. Optimization produces its own weights. |
 
@@ -108,7 +108,7 @@ market=csi300  # or csi500
 transalpha download --market "$market" --split execution
 ```
 
-The [v0.7.0 assets](https://github.com/xybarnett/TransAlpha/releases/tag/v0.7.0) are named `<market>-execution.h5`. The downloader verifies the SHA-256 digest and saves the selected file as `execution.h5` beside the test split. Keys `time` and `ticker` index time-by-stock arrays `open`, `close` and `traded` (positive volume). The loader checks the grid against the test panel.
+The [v0.8.0 assets](https://github.com/xybarnett/TransAlpha/releases/tag/v0.8.0) are named `<market>-execution.h5`. The downloader verifies the SHA-256 digest and saves the selected file as `execution.h5` beside the test split. Keys `time` and `ticker` index time-by-stock arrays `open`, `close` and `traded` (positive volume). The loader checks the grid against the test panel.
 
 The [builder](../srcs/prices.py) streamed the private provider CSV and checked the returns against the split. Public users only need the derived grid. See [portfolio metrics](guide.md#portfolio-metrics) for fills and costs.
 

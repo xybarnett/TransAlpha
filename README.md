@@ -85,30 +85,30 @@ TransAlpha led both markets in annualized median spread, with **25.15% on CSI 30
 
 ## <img src="docs/assets/similarity.svg" width="34" height="24" alt="">Step 5 — Prediction similarity
 
-The [heatmaps and dendrograms](docs/results.md#prediction-similarity) compare model scores aligned by stock and time. We average the five seed correlation matrices and cluster by average linkage using $1-r$.
+The [heatmaps and dendrograms](docs/results.md#prediction-similarity) compare model scores aligned by stock and time. We average the five seed correlation matrices and cluster by average linkage using one minus the correlation.
 
 <details>
-<summary>View the heatmap and clustering tree for each market</summary>
+<summary>Compare CSI 300 (left) and CSI 500 (right)</summary>
 
 <p align="center">
 <a href="plots/readme/csi300/heatmap.png"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="plots/readme/csi300/heatmap-dark.png">
-  <img src="plots/readme/csi300/heatmap.png" width="394" alt="CSI 300 pairwise correlations between model predictions">
+  <img src="plots/readme/csi300/heatmap.png" width="48%" alt="CSI 300 heatmap of pairwise forecast correlations">
 </picture></a>
-<a href="plots/readme/csi300/dendrogram.png"><picture>
-  <source media="(prefers-color-scheme: dark)" srcset="plots/readme/csi300/dendrogram-dark.png">
-  <img src="plots/readme/csi300/dendrogram.png" width="394" alt="CSI 300 clustering by average linkage on one minus correlation">
+<a href="plots/readme/csi500/heatmap.png"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="plots/readme/csi500/heatmap-dark.png">
+  <img src="plots/readme/csi500/heatmap.png" width="48%" alt="CSI 500 heatmap of pairwise forecast correlations">
 </picture></a>
 </p>
 
 <p align="center">
-<a href="plots/readme/csi500/heatmap.png"><picture>
-  <source media="(prefers-color-scheme: dark)" srcset="plots/readme/csi500/heatmap-dark.png">
-  <img src="plots/readme/csi500/heatmap.png" width="394" alt="CSI 500 pairwise correlations between model predictions">
+<a href="plots/readme/csi300/dendrogram.png"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="plots/readme/csi300/dendrogram-dark.png">
+  <img src="plots/readme/csi300/dendrogram.png" width="48%" alt="CSI 300 dendrogram from average linkage on one minus correlation">
 </picture></a>
 <a href="plots/readme/csi500/dendrogram.png"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="plots/readme/csi500/dendrogram-dark.png">
-  <img src="plots/readme/csi500/dendrogram.png" width="394" alt="CSI 500 clustering by average linkage on one minus correlation">
+  <img src="plots/readme/csi500/dendrogram.png" width="48%" alt="CSI 500 dendrogram from average linkage on one minus correlation">
 </picture></a>
 </p>
 

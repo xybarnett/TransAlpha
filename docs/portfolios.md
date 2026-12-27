@@ -1,4 +1,4 @@
-[TransAlpha](../README.md) / Portfolios · [Method](guide.md#optimize) · [Reproduce](guide.md#checkpoint-replay) · [Per-seed CSV](cvxpy-seeds.csv) · [Archived simulation](https://github.com/xybarnett/TransAlpha/blob/d402a2a/docs/portfolios.md)
+[TransAlpha](../README.md) / Portfolios · [Method](guide.md#optimize) · [Reproduce](guide.md#checkpoint-replay) · [Per-seed CSV](cvxpy-seeds.csv) · [Portfolio report](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.0/TransAlpha-portfolios.pdf)
 
 # Trading costs and portfolio returns
 

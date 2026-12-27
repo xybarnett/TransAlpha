@@ -42,8 +42,14 @@ def correlations(sources):
     return np.clip(product / np.outer(scale, scale), -1, 1)
 
 
+def _similarity_figure(n, theme):
+    """Use a common page size for the matrix and its matching clustering tree."""
+    size = max(6, n * 0.57 + 1.7)
+    return figure(size + 1, size, theme, layout="constrained")
+
+
 def _tree(z, labels, title, theme):
-    fig = figure(9, max(5, len(labels) * 0.46 + 1.45), theme, layout="constrained")
+    fig = _similarity_figure(len(labels), theme)
     ax = fig.subplots()
     axes_style(ax, theme)
     ax.grid(False)
@@ -75,8 +81,7 @@ def _heatmap(corr, labels, title, theme):
     from matplotlib.colors import LinearSegmentedColormap
 
     n = len(labels)
-    size = max(6, n * 0.57 + 1.7)
-    fig = figure(size + 1, size, theme, layout="constrained")
+    fig = _similarity_figure(n, theme)
     ax = fig.subplots()
     cmap = LinearSegmentedColormap.from_list("correlation", [theme.amber, theme.band, theme.blue])
     image = ax.imshow(corr, vmin=-1, vmax=1, cmap=cmap)

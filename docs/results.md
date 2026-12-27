@@ -1,4 +1,4 @@
-[TransAlpha](../README.md) / Results · [Ablations](ablations.md) · [CVXPY and P&L](portfolios.md) · [Archived PDF](https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0/TransAlpha-2024.pdf)
+[TransAlpha](../README.md) / Results · [Ablations](ablations.md) · [CVXPY and P&L](portfolios.md) · [Main report](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.0/TransAlpha-2024.pdf)
 
 # 2024 results
 
@@ -46,44 +46,42 @@ The [main tables](../README.md#median-spread) use the same headings as these rel
 
 ## Prediction similarity
 
-For each seed, align scores by stock and timestamp and compute pairwise Pearson correlations. Average the five matrices and cluster the models by average linkage on $1-r$. [Regenerate figures](guide.md#visualize)
+CSI 300 is on the left and CSI 500 on the right. Select a plot to see its full size. Each heatmap averages five seed-specific Pearson correlation matrices after aligning predictions by stock and timestamp. The dendrogram below it uses average linkage on one minus the correlation. [Regenerate the figures](guide.md#visualize)
 
-### CSI 300
-
-<picture>
+<p align="center">
+<a href="../plots/readme/csi300/heatmap.png"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="../plots/readme/csi300/heatmap-dark.png">
-  <img src="../plots/readme/csi300/heatmap.png" width="795" alt="CSI 300 mean prediction correlations">
-</picture>
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../plots/readme/csi300/dendrogram-dark.png">
-  <img src="../plots/readme/csi300/dendrogram.png" width="795" alt="CSI 300 hierarchical clustering of predictions">
-</picture>
-
-### CSI 500
-
-<picture>
+  <img src="../plots/readme/csi300/heatmap.png" width="48%" alt="CSI 300 heatmap of pairwise forecast correlations">
+</picture></a>
+<a href="../plots/readme/csi500/heatmap.png"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="../plots/readme/csi500/heatmap-dark.png">
-  <img src="../plots/readme/csi500/heatmap.png" width="795" alt="CSI 500 mean prediction correlations">
-</picture>
+  <img src="../plots/readme/csi500/heatmap.png" width="48%" alt="CSI 500 heatmap of pairwise forecast correlations">
+</picture></a>
+</p>
 
-<picture>
+<p align="center">
+<a href="../plots/readme/csi300/dendrogram.png"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../plots/readme/csi300/dendrogram-dark.png">
+  <img src="../plots/readme/csi300/dendrogram.png" width="48%" alt="CSI 300 dendrogram from average linkage on one minus correlation">
+</picture></a>
+<a href="../plots/readme/csi500/dendrogram.png"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="../plots/readme/csi500/dendrogram-dark.png">
-  <img src="../plots/readme/csi500/dendrogram.png" width="795" alt="CSI 500 hierarchical clustering of predictions">
-</picture>
+  <img src="../plots/readme/csi500/dendrogram.png" width="48%" alt="CSI 500 dendrogram from average linkage on one minus correlation">
+</picture></a>
+</p>
 
 ## Files
 
 [Current CVXPY results for all 170 runs](cvxpy-seeds.csv) · [Recompute the L1 targets](guide.md#checkpoint-replay)
 
-The **v0.7.0** results, weights and PDFs below document the earlier portfolio rule without the L1 penalty. The datasets, execution prices and checkpoints also support the current study.
+The [v0.8.0 release](https://github.com/xybarnett/TransAlpha/releases/tag/v0.8.0) includes both markets, five seeds, and the current L1 portfolio rule. Download the [forecast and spread report](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.0/TransAlpha-2024.pdf) or the [CVXPY report](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.0/TransAlpha-portfolios.pdf) to inspect the full comparisons.
 
-| Market | Preprocessed splits | Validation winners | Execution grid | Archived results | Archived weights |
+| Market | Preprocessed splits | Validation winners | Execution grid | Results | Target weights |
 | --- | --- | --- | --- | --- | --- |
-| CSI 300 | [7.03 GiB](https://github.com/xybarnett/TransAlpha/releases/tag/v0.2.0) | [85 checkpoints](https://github.com/xybarnett/TransAlpha/releases/download/v0.6.0/csi300-checkpoints.zip) | [HDF5](https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0/csi300-execution.h5) | [Metrics and figures](https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0/csi300-results.zip) | [HDF5 archive](https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0/csi300-weights.zip) |
-| CSI 500 | [11.59 GiB](https://github.com/xybarnett/TransAlpha/releases/tag/v0.5.0) | [85 checkpoints](https://github.com/xybarnett/TransAlpha/releases/download/v0.6.0/csi500-checkpoints.zip) | [HDF5](https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0/csi500-execution.h5) | [Metrics and figures](https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0/csi500-results.zip) | [HDF5 archive](https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0/csi500-weights.zip) |
+| CSI 300 | [7.03 GiB](https://github.com/xybarnett/TransAlpha/releases/tag/v0.8.0) | [85 checkpoints](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.0/csi300-checkpoints.zip) | [HDF5](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.0/csi300-execution.h5) | [Metrics and figures](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.0/csi300-results.zip) | [HDF5 archive](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.0/csi300-weights.zip) |
+| CSI 500 | [11.59 GiB](https://github.com/xybarnett/TransAlpha/releases/tag/v0.8.0) | [85 checkpoints](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.0/csi500-checkpoints.zip) | [HDF5](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.0/csi500-execution.h5) | [Metrics and figures](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.0/csi500-results.zip) | [HDF5 archive](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.0/csi500-weights.zip) |
 
-[SHA-256 checksums](https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0/SHA256SUMS) · [Reproduce the full study](guide.md#full-study)
+[SHA-256 checksums](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.0/SHA256SUMS) · [Reproduce the full study](guide.md#full-study)
 
 
 ### Inspect an archive
@@ -92,7 +90,7 @@ The **v0.7.0** results, weights and PDFs below document the earlier portfolio ru
 (
   set -euo pipefail
   market=csi300  # or csi500
-  url=https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0
+  url=https://github.com/xybarnett/TransAlpha/releases/download/v0.8.0
   mkdir -p runs
   mkdir "runs/released-$market"
   cd "runs/released-$market"
@@ -107,4 +105,4 @@ The **v0.7.0** results, weights and PDFs below document the earlier portfolio ru
 )
 ```
 
-Under `runs/released-<market>/`, open `historical/<market>/main.csv` and `historical/<market>/ablations.csv` for the primary comparison. The same folder contains individual seeds and daily spreads. In `metrics/<market>/seeds-42-43-44-45-46/`, `forecasts.csv` summarizes forecasts and `risk.csv` separates the before-fee and after-fee portfolios. The `checks/` folder contains the per-run verification results. Extract the optional weights ZIP under the same root for the [HDF5 example](guide.md#optimize).
+Under `runs/released-<market>/`, open `historical/<market>/main.csv` and `historical/<market>/ablations.csv` for the primary comparison. The same folder contains individual seeds and daily spreads. In `metrics/<market>/seeds-42-43-44-45-46/`, `forecasts.csv` summarizes forecasts and `risk.csv` separates the before-fee and after-fee portfolios. The `checks/` folder contains the per-run verification results. Extract the optional weights ZIP under the same root to inspect the [target matrices](guide.md#inspect-targets).
