@@ -3,7 +3,7 @@
 import numpy as np
 import pandas as pd
 
-from .style import LABELS, STRATEGIES, axes_style, figure, heading, market_name, render
+from .style import LABELS, STRATEGIES, axes_style, fee_label, figure, heading, market_name, render
 
 # Keep model encodings fixed across panels and across subsets.
 _COLORS = {
@@ -55,24 +55,37 @@ def _label_heights(values):
         low = y + gap
 
 
-def mean_paths(daily, models, strategy):
+def mean_paths(daily, models, strategy, *, gross=False):
     selected = daily[(daily.strategy == strategy) & daily.model.isin(models)]
-    paths = selected.pivot(index="date", columns=["model", "seed"], values="cumulative_pnl")
+    paths = selected.pivot(
+        index="date", columns=["model", "seed"], values="gross_return" if gross else "daily_return"
+    )
+    if not paths.index.is_monotonic_increasing:
+        raise ValueError("Dates must be increasing")
     if paths.isna().any().any() or len(paths.columns) != len(models) * daily.seed.nunique():
         raise ValueError("Incomplete model, seed or date coverage for P&L comparison")
+    paths = (1 + paths).cumprod() - 1
     paths.index = pd.to_datetime(paths.index.astype(str), format="%Y%m%d")
     return paths.T.groupby(level="model").mean().T[models]
 
 
-def _comparison(paths, settings, strategy, theme):
+def _comparison(paths, settings, strategy, theme, *, gross=False):
+    basis = "gross" if gross else "net"
+    cost = "Before transaction costs" if gross else fee_label(settings)
     fig = figure(12.5, max(6.95, 2.3 + len(paths.columns) * 0.34), theme)
     heading(
         fig,
         theme,
-        f"{market_name(settings['market'])}   /   {STRATEGIES[strategy]}   ·   Cumulative net P&L",
-        f"{paths.index[0]:%b %Y} – {paths.index[-1]:%b %Y}     ·     Mean of {len(settings['seeds'])} compounded paths     ·     50% long / 50% short",
+        f"{market_name(settings['market'])}   /   {STRATEGIES[strategy]}   ·   Cumulative {basis} P&L",
+        f"{paths.index[0]:%b %Y} – {paths.index[-1]:%b %Y}     ·     Mean of {len(settings['seeds'])} daily equity curves     ·     50% long / 50% short",
     )
-    ax = fig.add_axes([0.098, 0.15, 0.618, 0.655])
+    # Anchor the curve at the initial capital immediately before the first fill.
+    initial = pd.Timestamp(settings["test_period"][0])
+    if initial < paths.index[0]:
+        paths = paths.copy()
+        paths.loc[initial] = 0.0
+        paths = paths.sort_index()
+    ax = fig.add_axes([0.091, 0.15, 0.618, 0.655])
     _axis(ax, theme, paths.index)
     endpoints = paths.iloc[-1].sort_values(kind="stable")
     styles = {}
@@ -91,7 +104,7 @@ def _comparison(paths, settings, strategy, theme):
             paths[name],
             color=color,
             ls=dash,
-            lw=2.5 if highlight else 1.22,
+            lw=2.5 if highlight else 1.35,
             zorder=4 if highlight else 2,
             alpha=1 if highlight else 0.92,
         )
@@ -126,7 +139,7 @@ def _comparison(paths, settings, strategy, theme):
             color=theme.accent if model == "transalpha" else theme.ink,
         )
         ax.text(1.125, target, LABELS.get(model, model), **attrs)
-        ax.text(1.40, target, f"{endpoints[model]:,.1%}", ha="right", **attrs)
+        ax.text(1.40, target, f"{endpoints[model]:,.2%}", ha="right", **attrs)
     for x, title, align in ((1.125, "MODEL", "left"), (1.40, "FINAL P&L", "right")):
         ax.text(
             x,
@@ -138,11 +151,10 @@ def _comparison(paths, settings, strategy, theme):
             color=theme.muted,
             ha=align,
         )
-    fee = "on exits" if settings["cost_mode"] == "closed" else "per traded unit"
     fig.text(
         0.047,
         0.035,
-        f"Simulation    /    {settings['cost_bps']:g} bps {fee}.  Overlapping labels could inflate compounded returns.",
+        f"Simulation    /    Full rebalance at the next open    ·    {cost}    ·    Assumes available shorts and intraday resale.",
         fontsize=10,
         color=theme.muted,
     )
@@ -170,7 +182,7 @@ def _individual(panel, model, market, theme):
     fig.text(
         0.047,
         0.035,
-        "Simulation    /    Overlapping labels could inflate compounded returns.",
+        "Simulation    /    Full rebalance at the next open. Unrestricted shorting and intraday trading assumed.",
         color=theme.muted,
     )
     return fig
@@ -178,11 +190,13 @@ def _individual(panel, model, market, theme):
 
 def draw_pnl(daily, main, settings, plots):
     for strategy in STRATEGIES:
-        paths = mean_paths(daily, main, strategy)
-        render(
-            plots / f"pnl_{strategy}.png",
-            lambda theme: _comparison(paths, settings, strategy, theme),
-        )
+        for gross in (False, True):
+            paths = mean_paths(daily, main, strategy, gross=gross)
+            prefix = "pnl_gross" if gross else "pnl"
+            render(
+                plots / f"{prefix}_{strategy}.png",
+                lambda theme: _comparison(paths, settings, strategy, theme, gross=gross),
+            )
     for model, panel in daily.groupby("model", sort=False):
         render(
             plots / "pnl" / f"{model}.png",

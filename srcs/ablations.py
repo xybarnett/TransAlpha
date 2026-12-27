@@ -5,17 +5,16 @@ from dataclasses import replace
 from .backtest import backtest, validate_options
 from .config import reserve
 from .evaluate import evaluate
-from .models import VARIANTS
 from .report import results
+from .style import ABLATION_ORDER
 from .train import fit, training_data
 
 
-def ablations(run, cfg, data, *, lr=None, decay=None):
+def ablations(run, cfg, data, *, portfolio=False, lr=None, decay=None):
     """Use the same panels, optimizer settings, seed and validation rule across fits."""
-    runs = [replace(run, model=name) for name in VARIANTS]
-    portfolio = cfg["backtest"]["horizon_bars"] is not None
+    runs = [replace(run, model=name) for name in ABLATION_ORDER]
     if portfolio:
-        validate_options(cfg["backtest"], cfg["dataset"])
+        validate_options(cfg["backtest"])
     dest = run.tables / "ablations.csv"
     reserve(dest)
     for item in runs:

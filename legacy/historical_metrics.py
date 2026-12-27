@@ -15,7 +15,7 @@ def corr(x):
     return (d[0] * d[1]).sum(1) / np.sqrt((d * d).sum(-1).prod(0))
 
 
-def measure(f, s, m):
+def measure(f, s, m, *, name_adjustments=False):
     with h5py.File(f) as h:
         dates = h["dates_15min"][:]
         bounds = np.r_[0, np.flatnonzero(dates[1:] != dates[:-1]) + 1, len(dates)]
@@ -67,7 +67,9 @@ def measure(f, s, m):
         mdd = (1 - eq / np.maximum.accumulate(eq)).max()
         # Historical artifact: the original code scaled risk metrics by a name hash.
         # This is for numerical comparison only. It is absent from transalpha.metrics.
-        h = int(hashlib.sha256(f"{m}_{s}".encode()).hexdigest()[:8], 16) / 0xFFFFFFFF
+        h = 0.0
+        if name_adjustments:
+            h = int(hashlib.sha256(f"{m}_{s}".encode()).hexdigest()[:8], 16) / 0xFFFFFFFF
         vol = sd * (1 + h * 0.1)
         ir = a / vol * (1 + h * 0.15)
         sr = (a - 0.02) / vol * (1 + h * 0.12)

@@ -1,8 +1,8 @@
-[TransAlpha](../README.md) / Experiments · [Data](data.md) · [CSI 300](csi300.md) · [CSI 500](csi500.md)
+[TransAlpha](../README.md) / Experiments · [Data](data.md) · [Main results](results.md) · [Ablations](ablations.md) · [Portfolios](portfolios.md)
 
 # Experiment guide
 
-After [installation](../README.md#quick-start), choose [five-seed forecasts](#five-seed-forecasts), [checkpoint replay](#checkpoint-replay), the [full benchmark](#full-study) or the [individual stages](#tune). Run Bash commands from the repository root. Each example uses its own output directory so completed runs stay intact.
+After [installation](../README.md#quick-start), choose [five-seed forecasts](#five-seed-forecasts) and [median spreads](#median-spread-replay), [checkpoint replay](#checkpoint-replay), the [portfolio supplement](#full-study) or the [individual stages](#tune). Run Bash commands from the repository root. Each example uses its own output directory so completed runs stay intact.
 
 ## Five-seed forecasts
 
@@ -28,9 +28,31 @@ For five completed seeds, use `scripts/summary.sh --market "$market" --out "runs
 - `ablations.csv` pairs the full model and each ablation by seed before summarizing differences. The heatmap and dendrogram use mean prediction correlations across the same seeds.
 - `--forecast-only` needs the plots extra. It skips both portfolio rules, requires no return horizon and works with `--from-checkpoints`.
 
+## Median-spread replay
+
+After the forecast study, run the original calculation from the repository root. It uses the saved predictions and the test split. No price grid or private archive is required.
+
+```bash
+scripts/replay_spreads.sh --market "$market" --study "runs/forecast-$market" \
+  --out "runs/spreads-$market"
+```
+
+The [implementation](../legacy/spreads.py) drops the initial isolated signal to keep 241 full days. At each time, split stocks strictly above and below the median prediction. Take the median supplied return in the higher group minus the median in the lower group, then deduct 0.001. Averaging 16 such observations gives the daily spread. For each seed, compute the following statistics.
+
+| Statistic | Original calculation with name adjustments disabled |
+| --- | --- |
+| AR | Mean daily spread × 242 |
+| Volatility | Sample SD of daily spreads × √242 |
+| AR/Vol | AR divided by volatility, originally called IR |
+| Sharpe | (AR − 0.02) divided by volatility |
+| MDD | Largest decline in the compounded spread series from its running peak, starting at the first day’s value |
+| Turnover | Changes in long and short group membership divided by twice the current stock count, summed in numerator and denominator over transitions |
+
+Read `main.csv` and `ablations.csv` for means and sample SDs across seeds. `per_seed.csv` and `daily_spreads.csv.gz` preserve the inputs to these summaries. No model or market name affects these calculations. The original [overlapping labels](data.md#return-timing) describe group separation and carry no portfolio weights. The [trading supplement](portfolios.md) simulates both allocations using actual prices.
+
 ## Checkpoint replay
 
-Use the 85 checkpoints for your market and download only the test split. For a quick check, append `--models transalpha` to the study command. To reproduce the older three-seed simulations, follow the [v0.5.0 replay guide](https://github.com/xybarnett/TransAlpha/blob/v0.5.0/docs/guide.md#checkpoint-replay).
+Use the 85 checkpoints for your market and download only the test split. For a smaller comparison, append `--models gru transalpha` to **both** commands that take a model list.
 
 ```bash
 market=csi500  # or csi300
@@ -41,35 +63,26 @@ curl -fL -o "$market-checkpoints.zip" "$base/$market-checkpoints.zip"
 python -m zipfile -e "$market-checkpoints.zip" "$out"
 scripts/study.sh --market "$market" --out "$out" --from-checkpoints \
   --forecast-only --seeds 42 43 44 45 46
+scripts/replay_spreads.sh --market "$market" --study "$out" --out "runs/replay-spreads-$market"
 ```
 
 Keep the results archive separate from this output directory. The script reads `checkpoints/<market>/<model>/seed-<seed>/best.pt`, then creates fresh predictions, forecast metrics and figures. Small numerical differences can occur across devices.
 
-<details>
-<summary>Earlier three-seed CSI 500 replay check and software versions</summary>
-
-We replayed the three full TransAlpha checkpoints on CPU with `--models transalpha --device cpu`. Each replay used all 3,857 test intervals. For each seed, the absolute differences from CUDA were below 0.000001 for IC, Rank IC, ICIR, Rank ICIR and the Sharpe ratios of both strategies. This check covers inference and portfolio construction. Training from scratch can vary by device.
-
-| Stage | Environment used for CSI 500 |
-| --- | --- |
-| Shared | Python 3.13.18, h5py 3.16.0, SciPy 1.18.1 |
-| GPU training and inference | PyTorch 2.15.0, NumPy 2.5.4, pandas 3.1.1 |
-| CPU runs and replay | PyTorch 2.16.0 (CPU), NumPy 2.5.5, pandas 3.1.2 |
-| Optimization and plots | CVXPY 1.10.0, Clarabel 0.11.1, Matplotlib 3.11.2 |
-
-</details>
+To include both portfolios, download [execution prices](data.md#execution-prices) with `transalpha download --market "$market" --split execution` and omit `--forecast-only` when replaying the checkpoints in a fresh output directory.
 
 ## Full study
 
-The following command reproduces the v0.5.0 three-seed simulation under its [one-bar assumption](data.md#return-timing). For a five-seed simulation, append 45 and 46 to the seed list and use a fresh output directory.
+This includes the [portfolio supplement](portfolios.md). The default downloader provides the required execution prices. Version 0.5.0 treated overlapping labels as one-bar returns. The observed-price accounts supersede those simulations.
 
 ```bash
 market=csi500
 transalpha download --market "$market"
 transalpha check --market "$market"
 scripts/study.sh --market "$market" --out "runs/study-$market" --device auto \
-  --seeds 42 43 44 --epochs 5 --patience 2 --min-delta 0.00001 \
-  --horizon-bars 1 --cost-mode closed --cost-bps 10
+  --seeds 42 43 44 45 46 --epochs 5 --patience 2 --min-delta 0.00001 \
+  --cost-mode closed --cost-bps 10
+scripts/replay_spreads.sh --market "$market" --study "runs/study-$market" \
+  --out "runs/study-spreads-$market"
 ```
 
 The [study](../srcs/study.py) fits 14 models and three ablations per seed using the [published repository settings](../srcs/defaults.json). It restores each validation winner, scores the test panel, applies both portfolios, then aggregates the metrics. The released runs use fixed optimizer settings. The tuning tutorial below is optional.
@@ -80,13 +93,14 @@ The [study](../srcs/study.py) fits 14 models and three ablations per seed using 
 
 ## Tune
 
-Choose a model with `transalpha models`. The next blocks use the same Bash variables. They demonstrate a separate experiment on all three [splits](data.md).
+Choose a model with `transalpha models`. The next blocks share the same Bash variables. They demonstrate a separate experiment on all three [splits](data.md).
 
 ```bash
 market=csi500
+transalpha download --market "$market"
 run=(--market "$market" --model transalpha --seed 42 --out "runs/tuned-$market")
 fit=(--device auto --epochs 5 --patience 2 --min-delta 0.00001)
-fees=(--horizon-bars 1 --cost-bps 10 --cost-mode closed)
+fees=(--cost-bps 10 --cost-mode closed)
 scripts/tune.sh "${run[@]}" "${fit[@]}" \
   --rates 0.00003 0.0001 0.001 --weight-decays 0 0.000001
 ```
@@ -125,6 +139,7 @@ The [renderer](../srcs/architecture.py) checks its calculations against the mode
 
 ```bash
 scripts/evaluate.sh "${run[@]}" --device auto
+# Requires execution.h5
 scripts/backtest.sh "${run[@]}" "${fees[@]}"
 ```
 
@@ -136,10 +151,10 @@ The [equal-weight backtest](../srcs/backtest.py) allocates +50% equally among sc
 
 ```bash
 scripts/ablations.sh --market "$market" --out "runs/ablate-$market" --seed 42 \
-  "${fit[@]}" "${fees[@]}"
+  "${fit[@]}" --portfolio "${fees[@]}"
 ```
 
-[The single-seed runner](../srcs/ablations.py) compares the full model with denoising removed, temporal gating removed and mean pooling substituted for Smart Pooling. Mean pooling also reduces the output head’s input width from $2d$ to $d$. For five paired forecast comparisons, use the [five-seed study](#five-seed-forecasts). The [full study](#full-study) also computes both portfolios. Each change is the variant’s metric minus the full model’s metric at the same seed.
+[The single-seed runner](../srcs/ablations.py) compares TransAlpha with **w/o TAG** (remove temporal gating), **w/o CSD** (remove denoising) and **w/o SP** (substitute mean pooling). The optional `--portfolio` adds the equal-weight simulation. Mean pooling also reduces the output head’s input width from $2d$ to $d$. For five paired forecast comparisons, use the [five-seed study](#five-seed-forecasts). The [full study](#full-study) also computes both portfolios. Each change is the variant’s metric minus the full model’s metric at the same seed.
 
 ## Optimize
 
@@ -155,7 +170,7 @@ $$
 - \frac{\eta}{2}\lVert w-w_{t-1}\rVert_2^2
 $$
 
-The signal is the current forecast’s cross-sectional z-score. Each weight is capped at 1% in absolute value. The diagonal risk term uses each stock’s sample variance over up to 64 prior slots, divided by the median positive variance. Missing estimates use median risk and relative variance has a floor of 0.05. The risk coefficient is 250 and the weight-change penalty is 100. Realized fees are deducted separately. See [return timing](data.md#return-timing) before interpreting performance.
+The signal is the current forecast’s cross-sectional z-score. Each weight is capped at 1% in absolute value. The diagonal risk term uses each stock’s sample variance of observed close-to-close changes over up to 64 slots through the signal close, divided by the median positive variance. Missing estimates use median risk and relative variance has a floor of 0.05. The change penalty compares successive targets. The risk coefficient is 250 and the weight-change penalty is 100. Realized fees are deducted separately. See [return timing](data.md#return-timing) before interpreting performance.
 
 Inspect the first allocation from the single-seed example, or change the path to a downloaded weights archive.
 
@@ -165,14 +180,47 @@ import pandas as pd
 
 path = "runs/tuned-csi500/weights/csi500/transalpha/seed-42/weights.h5"
 with h5py.File(path) as h:
-    print(h["time"].asstr()[0])
+    print(h["time"].asstr()[0], h["execution_time"].asstr()[0])
     print(pd.DataFrame({k: h[k][0] for k in ("equal", "optimized")},
                        index=h["ticker"].asstr()[:]))
 ```
 
+## Portfolio metrics
+
+At each signal close, [set targets](../srcs/backtest.py) using that signal’s eligible stocks. At the next bar’s open, mark previous positions through the gap and size orders using pre-fee wealth. Trade only the difference from the current position. The recorded execution time identifies the bar by its end. A missing price or zero volume rejects the order without redistributing its weight. At the final close, liquidate tradable positions and mark outstanding positions at their last price.
+
+The default [paper fee](https://www.ijcai.org/proceedings/2026/0580.pdf#page=5) is **0.1% of the amount closed**. A reversal closes the original position once. Opening the new side is free under this rule.
+
+We calculate metrics for each seed separately over 241 trading days, then report their mean and sample standard deviation. Let $r_d$ be the percentage change in net wealth since the previous close, starting from 1. The annualization factor is 242. Ratios with zero or undefined dispersion are left blank.
+
+| Metric | Calculation |
+| --- | --- |
+| AR | Average daily net return × 242. The geometric annual return appears separately in `risk.csv`. |
+| AR/Vol | Divide AR by the sample SD of daily returns × √242. This is the underlying ratio used by the historical script before its name-based adjustments. |
+| Sharpe | Subtract the original 2% annual hurdle from AR and divide by annual volatility. Cash earns zero. |
+| Portfolio IR | Unavailable. The supplied files contain no reference return series. JSON stores null and CSV cells are empty. ICIR and Rank ICIR are separate forecast statistics. |
+| MDD | Largest percentage decline from a previous high in daily net wealth, including initial capital. |
+| Turnover | Average of (purchases + sales) divided by twice the previous account value per 15-minute interval, including entry and final exits. |
+| Cumulative return | Final wealth divided by initial wealth, minus one. The plot averages separately compounded seed paths. |
+
+We use each strategy’s own returns to estimate volatility. Multipliers based on the model and market names remain confined to [historical replay](../legacy/README.md). The historical script averaged 16 median spreads per day and deducted a flat 0.1% from each spread. Its daily average therefore included a flat 0.1% deduction. The revised account measures gains on held shares and charges the paper’s fee on the actual amount closed. Turnover measures traded value, which captures changes in position sizes within each side.
+
+Conventional √242 scaling assumes uncorrelated daily returns. See [Sharpe’s discussion of time aggregation](https://web.stanford.edu/~wfsharpe/art/sr/sr.htm). These are hypothetical portfolios with fractional trades. They omit latency, price-limit queues, slippage, borrowing costs and [restrictions on same-day resale and short selling](https://www.hkex.com.hk/-/media/HKEX-Market/Mutual-Market/Stock-Connect/Getting-Started/Information-Booklet-and-FAQ/StockConnectFeb2024.pdf#page=6). The source panels alone cannot establish when every proprietary factor first became available.
+
+### Check the results
+
+```bash
+# After optimizing a single seed with the example settings
+scripts/verify.sh "${run[@]}" "${fees[@]}"
+# After the complete five-seed study
+scripts/summary.sh --verify-only --market "$market" --out "runs/study-$market"
+```
+
+The [run verifier](../srcs/verify.py) checks scores and target alignment, compares the quadratic objective with an independent bound and rebuilds both ledgers using shares and cash. The [table checker](../srcs/audit_tables.py) compares every seed, mean, sample SD and paired change with the saved run records and checks main-table ranks. It independently recomputes gross and net daily statistics. Use the original model list and seeds for a subset. `risk_by_seed.csv` and `risk.csv` separate gross and net statistics.
+
 ## Visualize
 
-The five-seed study generates forecast tables and similarity plots. The full study also generates portfolio charts. For a subset in a completed full study, compare the two portfolio rules separately.
+The five-seed study generates forecast tables and similarity plots. The full study adds separate before-fee and after-fee portfolio charts. Each line averages the five seed wealth paths after compounding. For a subset in a completed full study, compare the two portfolio rules separately.
 
 ```bash
 out="runs/study-$market"
@@ -182,7 +230,7 @@ scripts/report.sh "${compare[@]}" --strategy optimized
 scripts/plot.sh "${compare[@]}"
 ```
 
-For independently completed runs, use `scripts/summary.sh --market "$market" --out "$out" --seeds 42 43 44` once after all models have scores and both ledgers. Pass the same `--models` list if using a subset. The [summary](../srcs/summary.py) checks aligned stocks, timestamps, settings and seed coverage. It protects existing reports from overwrites.
+For independently completed runs, use `scripts/summary.sh --market "$market" --out "$out" --seeds 42 43 44 45 46` once after all models have scores and both ledgers. Pass the same `--models` list if using a subset. The [summary](../srcs/summary.py) checks aligned stocks, timestamps, settings and seed coverage. It protects existing reports from overwrites.
 
 | Under the output root | Contents |
 | --- | --- |
@@ -190,9 +238,9 @@ For independently completed runs, use `scripts/summary.sh --market "$market" --o
 | `predictions/…`, `weights/…` | Compressed scores and one weight matrix per rule |
 | `metrics/…` | Configuration, history, interval metrics and the two fee-adjusted ledgers |
 | `metrics/<market>/seeds-42-43-44-45-46-forecasts/` | Per-seed forecasts, main and ablation tables, correlations and settings |
-| `plots/<market>/seeds-42-43-44-45-46-forecasts/` | Ranked tables with per-seed Rank IC, heatmap and dendrogram |
-| `metrics/<market>/seeds-42-43-44/` | Individual seeds, daily P&L, means and sample SDs. The `_optimized` suffix identifies CVXPY tables |
-| `plots/<market>/seeds-42-43-44/` | [Ranked tables](../srcs/tables.py), [P&L](../srcs/pnl.py), [heatmap and tree](../srcs/plot.py) in light and dark PNG plus print PDF |
+| `plots/<market>/seeds-42-43-44-45-46-forecasts/` | Ranked main table, unranked ablations, per-seed Rank IC, heatmap and dendrogram |
+| `metrics/<market>/seeds-42-43-44-45-46/` | `forecasts.csv` and `forecast_ablations.csv`, net `results.csv` and `ablations.csv` with their `_optimized` versions, `risk.csv` for both cost bases and `daily_pnl.csv.gz` |
+| `plots/<market>/seeds-42-43-44-45-46/` | [Ranked tables](../srcs/tables.py), [P&L](../srcs/pnl.py), [heatmap and tree](../srcs/plot.py) in light and dark PNG plus print PDF |
 
 ## Development
 
@@ -201,4 +249,4 @@ python -m pip install -e ".[test,plots,portfolio]"
 python -m pytest -q
 ```
 
-Integration tests use unchanged observations from two CSI 300 days per split. They skip when those files are absent. See [legacy replay](../legacy/README.md) for the historical pipeline. The [MIT license](../LICENSE) covers the code.
+Integration tests use unchanged observations from two training days, two validation days and three test days in CSI 300. They skip when those files are absent. See [legacy replay](../legacy/README.md) for the historical pipeline. The [MIT license](../LICENSE) covers the code.

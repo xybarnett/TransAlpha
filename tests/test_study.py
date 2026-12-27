@@ -8,7 +8,6 @@ import pandas as pd
 import pytest
 from transalpha.cli import main
 from transalpha.config import DEFAULTS, Run
-from transalpha.data import Panel, split_file
 from transalpha.optimize import relative_variance
 from transalpha.study import validate_study
 from transalpha.summary import collect
@@ -20,74 +19,75 @@ def test_distinct_seeds(seeds):
         validate_study({"models": ["gru"], "seeds": seeds})
 
 
-def test_risk_uses_completed_bars_only(market):
-    with Panel(split_file(market / "processed" / "csi300", "test")) as panel:
-        risk = relative_variance(panel, 8, 0.05)
-        for i, end in enumerate(panel.ends):
-            slot = end + panel.grid.shape[-1] - 1
-            historical = panel.returns[panel.row_index[slot - 8 : slot]]
-            var = historical.var(axis=0, ddof=1)
-            np.testing.assert_allclose(risk[i], np.maximum(var / np.median(var), 0.05))
+def test_risk_uses_completed_bars_only(priced_market):
+    with h5py.File(priced_market / "processed/csi300/execution.h5") as h:
+        close = h["close"][:]
+    risk = relative_variance(close, 8, 0.05)
+    for t in (15, 23, 31):
+        prefix = close[: t + 1]
+        np.testing.assert_allclose(risk[t], relative_variance(prefix, 8, 0.05)[-1])
+        moves = prefix[-8:] / prefix[-9:-1] - 1
+        var = moves.var(axis=0, ddof=1)
+        np.testing.assert_allclose(risk[t], np.maximum(var / np.median(var[var > 0]), 0.05))
 
 
-def test_portfolios(market, tmp_path):
+@pytest.mark.parametrize("fee_bps", [0, 10])
+def test_portfolios(priced_market, tmp_path, fee_bps):
     pytest.importorskip("cvxpy")
-    root = ["--data", str(market), "--out", str(tmp_path)]
+    root = ["--data", str(priced_market), "--out", str(tmp_path)]
     main(["run", *root, "--epochs", "1", "--purge-bars", "2", "--device", "cpu"])
     run = Run(tmp_path, "csi300", "transalpha", 42)
     with pytest.raises(SystemExit):
-        main(["optimize", *root, "--horizon-bars", "2"])
-    opts = ["--horizon-bars", "1", "--cost-mode", "closed", "--cost-bps", "10"]
+        main(["optimize", *root, "--horizon-bars", "1"])
+    opts = ["--cost-bps", str(fee_bps)]
     main(["backtest", *root, *opts])
     with pytest.raises(SystemExit):
         main(["optimize", *root, *opts])
     assert not run.weights.exists()
-    with pytest.raises(SystemExit):
-        main(["optimize", *root, "--horizon-bars", "1", "--max-weight", ".25"])
-    main(["optimize", *root, *opts, "--max-weight", ".25"])
-    with (
-        Panel(split_file(run.inputs(market), "test")) as panel,
-        h5py.File(run.predictions) as scores,
-        h5py.File(run.weights) as weights,
-    ):
-        np.testing.assert_array_equal(weights["time"].asstr()[:], panel.labels)
-        np.testing.assert_array_equal(weights["ticker"].asstr()[:], panel.symbols)
+    opts.extend(["--max-weight", ".25"])
+    main(["optimize", *root, *opts])
+    main(["verify", *root, *opts])
+    with h5py.File(run.weights) as weights, h5py.File(run.predictions) as h:
+        np.testing.assert_array_equal(weights["time"][:], h["time"][:-1])
+        np.testing.assert_array_equal(weights["execution_time"][:], h["time"][1:])
         assert not np.allclose(weights["equal"][:], weights["optimized"][:])
-        options = DEFAULTS["optimization"]
-        risk = relative_variance(panel, options["lookback"], options["variance_floor"])
-        for name, filename in (("equal", "portfolio"), ("optimized", "optimized")):
-            matrix = weights[name][:].astype(float)
-            np.testing.assert_allclose(matrix.clip(min=0).sum(axis=1), 0.5, atol=1e-6)
-            np.testing.assert_allclose(matrix.clip(max=0).sum(axis=1), -0.5, atol=1e-6)
-            assert np.max(np.abs(matrix)) <= 0.25
-            ledger = pd.read_csv(run.metrics / f"{filename}.csv.gz")
-            for i, row in enumerate(matrix):
-                start, stop = scores["offset"][i : i + 2]
-                pred = scores["prediction"][start:stop].astype(float)
-                assert (row[pred <= np.median(pred)] <= 0).all()
-                assert (row[pred >= np.median(pred)] >= 0).all()
-                if name == "optimized":
-                    z = (pred - pred.mean()) / pred.std()
-                    previous = matrix[i - 1] if i else 0
+    for stem in ("portfolio", "optimized"):
+        ledger = pd.read_csv(run.metrics / (stem + ".csv.gz"))
+        fee = ledger.closed * fee_bps / 10000
+        assert "benchmark" not in ledger
+        if fee_bps == 0:
+            np.testing.assert_allclose(ledger.gross, ledger.net, atol=1.0e-12)
+        assert ledger.closed.iloc[0] == 0 and ledger.closed.iloc[-1] > 0.95
+        np.testing.assert_allclose(ledger.cost, fee, atol=1e-12)
+        np.testing.assert_allclose(ledger.nav, (1 + ledger.net).cumprod())
+        np.testing.assert_allclose(ledger.turnover, (ledger.buy + ledger.sell) / 2)
+        report = json.loads(
+            (
+                run.metrics / ("backtest.json" if stem == "portfolio" else "optimized.json")
+            ).read_text()
+        )
+        nav = np.r_[1.0, ledger.nav.values[15::16]]
+        daily = nav[1:] / nav[:-1] - 1
+        assert report["ir"] is None and "benchmark_return" not in report
+        assert report["days"] == 2 and report["intervals"] == 32
+        assert report["annual_return"] == pytest.approx(242 * daily.mean())
+        assert report["max_drawdown"] == pytest.approx((1 - nav / np.maximum.accumulate(nav)).max())
+        assert report["return_to_volatility"] == pytest.approx(
+            np.sqrt(242) * daily.mean() / daily.std(ddof=1)
+        )
+        assert report["sharpe"] == pytest.approx(
+            np.sqrt(242) * (daily.mean() - 0.02 / 242) / daily.std(ddof=1)
+        )
+    last = run.metrics / "optimized.json"
+    record = json.loads(last.read_text())
+    record["sharpe"] = None
+    last.write_text(json.dumps(record))
+    with pytest.raises(SystemExit):
+        main(["verify", *root, *opts])
 
-                    def objective(w):
-                        return (
-                            z @ w
-                            - 0.5 * options["risk_aversion"] * (risk[i] @ (w * w))
-                            - 0.5 * options["turnover_penalty"] * np.square(w - previous).sum()
-                        )
 
-                    assert objective(row) >= objective(weights["equal"][i].astype(float)) - 1e-6
-                gross = row @ panel.returns[panel.rows(i)[:, -1]]
-                assert ledger.gross.iloc[i] == pytest.approx(gross, abs=1e-8)
-            trades = np.abs(np.diff(matrix, axis=0, prepend=0)).sum(axis=1)
-            trades[-1] += np.abs(matrix[-1]).sum()
-            np.testing.assert_allclose(ledger.turnover, trades / 2, atol=1e-7)
-            assert ledger.closed.sum() == pytest.approx(trades.sum() / 2)
-            np.testing.assert_allclose(ledger.gross - ledger.net, 0.001 * ledger.closed, atol=1e-12)
-
-
-def test_multi_seed_study(market, tmp_path):
+def test_multi_seed_study(priced_market, tmp_path):
+    market = priced_market
     pytest.importorskip("cvxpy")
     pytest.importorskip("matplotlib")
     models = ["transalpha", "transalpha_no_csd", "dlinear"]
@@ -107,8 +107,6 @@ def test_multi_seed_study(market, tmp_path):
         "1",
         "--max-weight",
         ".25",
-        "--horizon-bars",
-        "1",
     ]
     main(["study", "--out", str(tmp_path), *opts])
     run = Run(tmp_path, "csi300", models[0], seeds[0])
@@ -116,14 +114,23 @@ def test_multi_seed_study(market, tmp_path):
     tables = tmp_path / "metrics" / tag
     plots = tmp_path / "plots" / tag
     rows = pd.read_csv(tables / "per_seed.csv")
+    assert rows.ir.isna().all()
     assert len(rows) == len(models) * len(seeds) * 2
+    risk = pd.read_csv(tables / "risk_by_seed.csv")
+    assert len(risk) == len(rows) * 2
+    for basis, col in [("net", "cumulative_pnl"), ("gross", "gross_return")]:
+        np.testing.assert_allclose(risk[risk.basis == basis].cumulative_pnl, rows[col])
+    np.testing.assert_allclose(risk[risk.basis == "net"].sharpe, rows.sharpe)
     baseline = rows[rows.strategy == "equal"].pivot(index="seed", columns="model", values="rank_ic")
     table = pd.read_csv(tables / "results.csv", index_col="model")
+    assert table.ir.isna().all() and table.ir_std.isna().all()
     assert list(table.index) == ["transalpha", "dlinear"]
-    assert table.loc["transalpha", "rank_ic"] == pytest.approx(baseline.transalpha.mean())
-    assert table.loc["transalpha", "rank_ic_std"] == pytest.approx(baseline.transalpha.std())
+    scores = pd.read_csv(tables / "forecasts.csv", index_col="model")
+    assert "rank_ic" not in table and "sharpe" not in scores
+    assert scores.loc["transalpha", "rank_ic"] == pytest.approx(baseline.transalpha.mean())
+    assert scores.loc["transalpha", "rank_ic_std"] == pytest.approx(baseline.transalpha.std())
     delta = baseline.transalpha_no_csd - baseline.transalpha
-    ablation = pd.read_csv(tables / "ablations.csv", index_col="model")
+    ablation = pd.read_csv(tables / "forecast_ablations.csv", index_col="model")
     assert ablation.loc["transalpha_no_csd", "delta_rank_ic_std"] == pytest.approx(delta.std())
     daily = pd.read_csv(tables / "daily_pnl.csv.gz")
     ledger = pd.read_csv(run.metrics / "optimized.csv.gz")
@@ -133,10 +140,18 @@ def test_multi_seed_study(market, tmp_path):
     assert curve.cumulative_pnl.iloc[-1] == pytest.approx((1 + ledger.net).prod() - 1)
     assert (plots / "pnl/transalpha.pdf").is_file()
     for name in (
+        "forecasts",
+        "forecast_ablations",
         "results",
         "results_optimized",
         "ablations",
         "ablations_optimized",
+        "gross_equal",
+        "gross_optimized",
+        "gross_equal_ablations",
+        "gross_optimized_ablations",
+        "pnl_gross_equal",
+        "pnl_gross_optimized",
         "pnl_equal",
         "pnl_optimized",
         "heatmap",
@@ -145,22 +160,25 @@ def test_multi_seed_study(market, tmp_path):
         for suffix in (".png", "-dark.png", ".pdf"):
             assert (plots / (name + suffix)).stat().st_size > 0
     optimized = pd.read_csv(tables / "results_optimized.csv", index_col="model")
-    np.testing.assert_allclose(optimized.rank_ic, table.rank_ic)
+    assert "rank_ic" not in optimized
     subset = rows[(rows.model == "transalpha") & (rows.strategy == "optimized")]
     assert optimized.loc["transalpha", "turnover"] == pytest.approx(subset.turnover.mean())
     from transalpha.pnl import mean_paths
-    from transalpha.tables import ranks
+    from transalpha.tables import PORTFOLIO_DISPLAY, ranks
 
-    standings = ranks(table)
-    assert standings.rank_ic.idxmin() == table.rank_ic.idxmax()
+    standings = ranks(table, PORTFOLIO_DISPLAY)
+    assert standings.annual_volatility.idxmin() == table.annual_volatility.idxmin()
     assert standings.max_drawdown.idxmin() == table.max_drawdown.idxmin()
     assert standings.turnover.idxmin() == table.turnover.idxmin()
     for strategy in ("equal", "optimized"):
         paths = mean_paths(daily, models, strategy)
-        assert paths.shape == (2, 3)
+        gross_paths = mean_paths(daily, models, strategy, gross=True)
+        assert paths.shape == gross_paths.shape == (2, 3)
         for model in models:
             final = rows[(rows.model == model) & (rows.strategy == strategy)].cumulative_pnl
             assert paths.iloc[-1][model] == pytest.approx(final.mean())
+            before = rows[(rows.model == model) & (rows.strategy == strategy)].gross_return
+            assert gross_paths.iloc[-1][model] == pytest.approx(before.mean())
     main(["report", "--models", *models, "--out", str(tmp_path), "--strategy", "optimized"])
     assert (run.plots / "results_optimized.png").is_file()
     for model in models:
@@ -172,9 +190,35 @@ def test_multi_seed_study(market, tmp_path):
     main(["study", "--out", str(tmp_path / "replay"), *opts, "--from-checkpoints"])
     replay = pd.read_csv(tmp_path / "replay" / "metrics" / tag / "per_seed.csv")
     pd.testing.assert_frame_equal(rows, replay)
+    check_args = [
+        "summary",
+        "--out",
+        str(tmp_path),
+        "--models",
+        *models,
+        "--seeds",
+        *map(str, seeds),
+        "--verify-only",
+    ]
+    main(check_args)
+    summary = tables / "risk.csv"
+    original = summary.read_bytes()
+    changed = pd.read_csv(summary)
+    changed.loc[changed.basis == "gross", "sharpe"] = changed.loc[
+        changed.basis == "net", "sharpe"
+    ].values
+    changed.to_csv(summary, index=False)
+    with pytest.raises(SystemExit):
+        main(check_args)
+    summary.write_bytes(original)
+    observed = pd.read_csv(tables / "ablations_optimized.csv")
+    observed.loc[0, "annual_return"] = observed.loc[1, "annual_return"]
+    observed.to_csv(tables / "ablations_optimized.csv", index=False)
+    with pytest.raises(SystemExit):
+        main(check_args)
     last = run.metrics / "optimized.json"
     record = json.loads(last.read_text())
-    record["cost_mode"] = "closed"
+    record["cost_bps"] = 1.0
     last.write_text(json.dumps(record))
     with pytest.raises(ValueError, match="settings"):
         collect(run, models, seeds)
@@ -252,3 +296,22 @@ def test_architecture_trace(market, tmp_path):
     main(["architecture", *flags])
     for suffix in (".png", "-dark.png", ".pdf"):
         assert (run.plots / ("architecture" + suffix)).stat().st_size > 0
+
+
+def test_ablations_do_not_rank(monkeypatch, priced_market, tmp_path):
+    pytest.importorskip("matplotlib")
+    from transalpha import tables
+    from transalpha.models import VARIANTS
+    from transalpha.style import ABLATION_ORDER, LABELS
+
+    assert [LABELS[n] for n in ABLATION_ORDER] == ["TransAlpha", "w/o TAG", "w/o CSD", "w/o SP"]
+
+    def no_ranking(*args, **kwargs):
+        pytest.fail("Ablations must not be ranked")
+
+    monkeypatch.setattr(tables, "ranks", no_ranking)
+    args = ["--data", str(priced_market), "--out", str(tmp_path)]
+    main(
+        ["ablations", *args, "--device", "cpu", "--epochs", "1", "--purge-bars", "2", "--portfolio"]
+    )
+    main(["report", "--models", *VARIANTS, "--out", str(tmp_path)])

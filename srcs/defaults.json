@@ -70,11 +70,10 @@
     "regularization": 5e-07
   },
   "backtest": {
-    "cost_bps": 0.0,
-    "cost_mode": "traded",
+    "cost_mode": "closed",
+    "cost_bps": 10.0,
     "annual_days": 242,
-    "risk_free": 0.02,
-    "horizon_bars": null
+    "risk_free": 0.02
   },
   "optimization": {
     "lookback": 64,

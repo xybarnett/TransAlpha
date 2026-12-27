@@ -53,11 +53,13 @@ def write_scores(path, run, panel, stream, epoch, dataset):
         )
         ids = dest.create_dataset("symbol", dtype=np.min_scalar_type(len(panel.symbols)), **options)
         scores = dest.create_dataset("prediction", dtype="f4", **options)
-        for i, (prediction, target) in enumerate(stream):
+        for i, (prediction, _) in enumerate(stream):
             selection = slice(offsets[i], offsets[i + 1])
             ids[selection] = np.flatnonzero(panel.valid[panel.ends[i]])
             scores[selection] = prediction
-            metrics.append(correlations(prediction, target))
+            # Preserve exact ties in the supplied float64 return. Never pass it to the model.
+            realized = panel.returns[panel.grid[panel.ends[i], panel.valid[panel.ends[i]], -1]]
+            metrics.append(correlations(prediction.astype(float), realized))
     intervals = pd.DataFrame(metrics, index=panel.labels, columns=["ic", "rank_ic"])
     intervals.index.name = "time"
     intervals["stocks"] = counts
@@ -81,7 +83,7 @@ def evaluate(run, cfg, data, checkpoint=None, explicit=()):
     config = run.metrics / "config.json"
     if config.exists() and json.loads(config.read_text(encoding="utf8")) != conf:
         raise ValueError("Checkpoint settings differ from the existing run configuration")
-    with Panel(test, dataset=conf["dataset"], include_returns=False) as panel:
+    with Panel(test, dataset=conf["dataset"]) as panel:
         check_order(conf["validation_end"], panel, conf["features"])
         reserve(summary, times, run.predictions)
         stream = forecasts(net, panel, device, cfg["training"]["chunk_size"])

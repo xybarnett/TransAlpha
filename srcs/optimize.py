@@ -7,26 +7,17 @@ import h5py
 import numpy as np
 import pandas as pd
 
-from .backtest import returns, save_backtest, validate_options
+from .backtest import Execution, ledger, save_backtest, targets, validate_options
 from .config import reserve
-from .data import Panel, split_file
 
 
-def relative_variance(panel, lookback, floor):
-    """Lag before rolling. Column j always represents the same ticker, even across gaps."""
-    rows = panel.row_index
-    observed = rows >= 0
-    raw = np.full(rows.shape, np.nan)
-    raw[observed] = panel.returns[rows[observed]]
-    rolling = pd.DataFrame(raw).shift(1).rolling(lookback, min_periods=2).var()
-    slots = panel.ends + panel.grid.shape[-1] - 1
-    variance = rolling.iloc[slots].to_numpy(copy=True)
-    # Cold starts take the median risk. A wholly unknown cross section has equal risk.
-    scale = pd.DataFrame(variance).where(variance > 0).median(axis=1).to_numpy()
-    variance[~np.isfinite(scale)] = np.nan
-    variance /= scale[:, None]
-    variance[~np.isfinite(variance)] = 1.0
-    return np.maximum(variance, floor)
+def relative_variance(close, lookback, floor):
+    """At close t, use only observed close-to-close moves ending at or before t."""
+    moves = pd.DataFrame(close).pct_change(fill_method=None)
+    var = moves.rolling(lookback, min_periods=2).var()
+    scale = var.where(var > 0).median(axis=1)
+    relative = var.div(scale, axis=0).fillna(1.0)
+    return np.maximum(relative.to_numpy(), floor)
 
 
 @lru_cache(maxsize=32)
@@ -66,7 +57,7 @@ def allocate(pred, ids, previous, high, low, index, *, risk_by_time, options):
     problem.solve(solver="CLARABEL", warm_start=True, enforce_dpp=True)
     if problem.status != "optimal":
         raise ValueError(f"Portfolio optimization failed with status {problem.status}")
-    x = size.value
+    x = size.value.copy()
     if not np.isfinite(x).all() or x.min() < -1e-7 or x.max() > cap + 1e-7:
         raise ValueError("Solver returned invalid stock weights")
     x = np.clip(x, 0, cap)
@@ -91,54 +82,46 @@ def validate_optimizer(options):
         )
 
 
-def optimize(run, cfg, data):
-    """Compare allocations with identical scores, timestamps, fees and liquidation."""
+def optimize(run, cfg, data, *, execution=None, risk=None):
+    """Compare two target rules against the same observed price path."""
     options = cfg["backtest"]
     params = cfg["optimization"]
+    validate_options(options)
     validate_optimizer(params)
-    if options["horizon_bars"] != 1:
-        raise ValueError("Optimization requires one-bar returns. Confirm --horizon-bars 1")
     reserve(run.weights, run.metrics / "optimized.json", run.metrics / "optimized.csv.gz")
+    if execution is None:
+        execution = Execution.load(run.inputs(data), cfg["dataset"])
+    if risk is None:
+        risk = relative_variance(
+            execution.prices.close, params["lookback"], params["variance_floor"]
+        )
+    inputs = execution.read(run)
+    attrs = inputs[0]
+    _program.cache_clear()
+    solve = partial(allocate, risk_by_time=risk, options=params)
     temp = run.weights.with_suffix(".tmp")
     reserve(temp)
     try:
-        with h5py.File(run.predictions) as scores, h5py.File(temp, "x") as out:
-            if any(scores.attrs[k] != v for k, v in run.identity.items()):
-                raise ValueError("Prediction identity differs from requested run")
-            epoch = int(scores.attrs["epoch"])
-            spec = json.loads(scores.attrs["dataset"])
-            validate_options(options, spec)
+        with h5py.File(temp, "x") as out:
             out.attrs.update(
-                **scores.attrs, optimization=json.dumps(params), backtest=json.dumps(options)
+                **attrs,
+                optimization=json.dumps(params),
+                backtest=json.dumps(options),
+                price_grid=execution.fingerprint,
             )
-            scores.copy("time", out)
-            scores.copy("ticker", out)
-            with Panel(split_file(run.inputs(data), "test"), dataset=spec) as panel:
-                risk = relative_variance(panel, params["lookback"], params["variance_floor"])
-                solve = partial(allocate, risk_by_time=risk, options=params)
-                for strategy in ("equal", "optimized"):
-                    matrix = out.create_dataset(
-                        strategy,
-                        shape=risk.shape,
-                        dtype="f4",
-                        chunks=(min(64, len(panel)), len(panel.symbols)),
-                        compression="gzip",
-                        compression_opts=1,
-                        shuffle=True,
-                    )
-                    pnl = returns(
-                        panel,
-                        scores,
-                        1,
-                        options["cost_bps"],
-                        options["cost_mode"],
-                        optimizer=solve if strategy == "optimized" else None,
-                        weights=matrix,
-                    )
-                    if strategy == "equal":
-                        save_backtest(run, options, epoch, pnl, reuse=True)
+            out["time"] = execution.prices.times[execution.signals].astype("S15")
+            out["execution_time"] = execution.prices.times[execution.signals + 1].astype("S15")
+            out["ticker"] = execution.prices.symbols.astype("S")
+            for name, allocator in (("equal", None), ("optimized", solve)):
+                matrix = targets(execution, inputs, allocator)
+                out.create_dataset(
+                    name, data=matrix, compression="gzip", compression_opts=1, shuffle=True
+                )
+                pnl = ledger(execution, matrix, options)
+                if name == "equal":
+                    save_backtest(run, options, attrs["epoch"], pnl, execution, reuse=True)
         temp.replace(run.weights)
     finally:
         temp.unlink(missing_ok=True)
-    save_backtest(run, options, epoch, pnl, optimization=params)
+    save_backtest(run, options, attrs["epoch"], pnl, execution, optimization=params)
     print(f"Saved both weight matrices to {run.weights}")

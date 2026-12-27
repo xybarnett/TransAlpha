@@ -108,3 +108,12 @@ def download(directory, market, split=None, verify_only=False):
         else:
             restore(path, manifest["url"], record)
         print(f"Verified {path} ({record['size']:,} bytes)", flush=True)
+
+    if split in (None, "execution"):
+        asset = manifest["execution"]
+        path = directory / "execution.h5"
+        if verify_only or path.exists():
+            verify(path, asset)
+        else:
+            restore(path, asset["url"], {**asset, "parts": [asset]})
+        print(f"Verified {path} ({asset['size']:,} bytes)")

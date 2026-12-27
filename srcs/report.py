@@ -8,7 +8,27 @@ import pandas as pd
 from .config import reserve
 
 FORECAST = ("ic", "rank_ic", "icir", "rank_icir")
-PORTFOLIO = ("annual_return", "ir", "sharpe", "max_drawdown", "turnover")
+PROTOCOL_FIELDS = (
+    "protocol",
+    "price_grid",
+    "annual_days",
+    "risk_free",
+    "cost_mode",
+    "cost_bps",
+    "first_fill",
+    "last_mark",
+)
+PORTFOLIO = (
+    "gross_return",
+    "cumulative_pnl",
+    "annual_return",
+    "annual_volatility",
+    "ir",
+    "return_to_volatility",
+    "sharpe",
+    "max_drawdown",
+    "turnover",
+)
 
 
 def read_record(run, filename):
@@ -40,13 +60,16 @@ def results(runs, *, portfolio=True, strategy="equal"):
         if portfolio:
             name = "optimized.json" if strategy == "optimized" else "backtest.json"
             simulation = read_record(run, name)
+            if simulation["protocol"] != "next-open-v2" or simulation["ir"] is not None:
+                raise ValueError("Obsolete portfolio report. Recompute with observed prices.")
             if strategy == "optimized":
                 signature["optimization"] = simulation["optimization"]
-            if simulation.get("epoch", evaluation["epoch"]) != evaluation["epoch"]:
+            if simulation["epoch"] != evaluation["epoch"]:
                 raise ValueError(f"Different checkpoint epochs for {run.model}")
-            for key in ("horizon_bars", "cost_bps", "annual_days", "risk_free"):
+            for key in PROTOCOL_FIELDS:
                 signature[key] = simulation[key]
-            signature["cost_mode"] = simulation.get("cost_mode", "traded")
+            for key in ("intervals", "days"):
+                signature["portfolio_" + key] = simulation[key]
             row.update({k: simulation[k] for k in PORTFOLIO})
         if reference is not None and reference != signature:
             raise ValueError(f"Inconsistent test coverage or backtest settings for {run.model}")
@@ -60,15 +83,24 @@ def results(runs, *, portfolio=True, strategy="equal"):
 
 
 def report(run, names, strategy="equal"):
-    from .style import output_paths
+    from .style import ABLATION_ORDER, output_paths
     from .tables import result_table
 
     frame, settings = results([replace(run, model=name) for name in names], strategy=strategy)
     stem = "results" if strategy == "equal" else "results_optimized"
     csv = run.tables / f"{stem}.csv"
     image = run.plots / f"{stem}.png"
-    reserve(csv, *output_paths(image))
-    result_table(frame, settings, image, strategy=strategy)
+    variants = [n for n in ABLATION_ORDER if n in frame.index]
+    main = [n for n in names if n not in ABLATION_ORDER[1:]]
+    has_variants = any(n in ABLATION_ORDER[1:] for n in names)
+    separate = has_variants and any(n not in ABLATION_ORDER for n in names)
+    variant_plot = image.with_name(stem + "_ablations.png")
+    reserve(csv, *output_paths(image), *(output_paths(variant_plot) if separate else ()))
+    if separate:
+        result_table(frame.loc[main], settings, image, strategy=strategy)
+        result_table(frame.loc[variants], settings, variant_plot, strategy=strategy, ablation=True)
+    else:
+        result_table(frame, settings, image, strategy=strategy, ablation=has_variants)
     frame.to_csv(csv)
     print(frame.round(5).to_string())
     print(f"Saved {csv} and {image}")

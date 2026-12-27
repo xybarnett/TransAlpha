@@ -60,5 +60,11 @@
         }
       ]
     }
+  },
+  "execution": {
+    "url": "https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0",
+    "name": "csi500-execution.h5",
+    "size": 24140883,
+    "sha256": "7679dad2f4c5312d2019cba4187ce823d7912947de7a2dd0726650652f2729b6"
   }
 }

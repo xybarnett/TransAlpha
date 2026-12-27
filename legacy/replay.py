@@ -104,9 +104,27 @@ def main():
     p.add_argument("--model", choices=[*MODELS, "all"], default="transalpha")
     p.add_argument("--device", default="auto")
     p.add_argument("--source", choices=["predictions", "checkpoints"], required=True)
+    modes = p.add_mutually_exclusive_group()
+    modes.add_argument(
+        "--archived-name-adjustments",
+        action="store_true",
+        help="audit only: restore the name-based multipliers in the original paper scripts",
+    )
+    modes.add_argument(
+        "--without-name-adjustments",
+        dest="archived_name_adjustments",
+        action="store_false",
+        help="use the original statistics with all name scaling disabled (default)",
+    )
+    p.set_defaults(archived_name_adjustments=False)
     args = p.parse_args()
     print(
-        "Historical replay only. Includes mixed timestamps, DeepAR target leakage and name-dependent risk scaling.",
+        "Historical replay only. Mixed timestamps and DeepAR target leakage remain. "
+        + (
+            "Name adjustments disabled."
+            if not args.archived_name_adjustments
+            else "Name adjustments enabled."
+        ),
         file=sys.stderr,
     )
     args.out.mkdir(parents=True, exist_ok=False)
@@ -128,8 +146,10 @@ def main():
                     s,
                     device,
                 )
-            records.append(dict(subset=s, model=m, source=args.source, **measure(path, s, m)))
-            pd.DataFrame(records).to_csv(args.out / "historical.csv", index=False)
+            metrics = measure(path, s, m, name_adjustments=args.archived_name_adjustments)
+            records.append(dict(subset=s, model=m, source=args.source, **metrics))
+            filename = "unscaled.csv" if not args.archived_name_adjustments else "historical.csv"
+            pd.DataFrame(records).to_csv(args.out / filename, index=False)
 
 
 if __name__ == "__main__":

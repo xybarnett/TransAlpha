@@ -9,17 +9,18 @@ Xiao Yang · Carleton University · IJCAI 2026 Main Track
 [![IJCAI 2026](https://img.shields.io/badge/IJCAI_2026-Paper-17365D?style=flat-square)](https://www.ijcai.org/proceedings/2026/0580.pdf)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-246B95?style=flat-square&logo=python&logoColor=white)](https://www.python.org/downloads/)
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.6%2B-C1472C?style=flat-square&logo=pytorch&logoColor=white)](https://pytorch.org/get-started/locally/)
+[![Results](https://img.shields.io/badge/2024%20results-v0.7.0-006C62?style=flat-square)](https://github.com/xybarnett/TransAlpha/releases/tag/v0.7.0)
 [![MIT](https://img.shields.io/badge/License-MIT-117865?style=flat-square)](LICENSE)
 
-[Quick start](#quick-start) · [Data](docs/data.md) · [Experiment guide](docs/guide.md) · [CSI 300](docs/csi300.md) · [CSI 500](docs/csi500.md) · [Citation](#citation)
+[Quick start](#quick-start) · [Data](docs/data.md) · [Experiments](docs/guide.md) · [Results](docs/results.md) · [Ablations](docs/ablations.md) · [Portfolios](docs/portfolios.md) · [P&L](docs/pnl.md) · [Citation](#citation)
 
 </div>
 
-TransAlpha ranks stocks every 15 minutes from 400 alpha factors. This repository evaluates the published architecture on two preprocessed A-share panels. [Historical replay](legacy/README.md) is separate from the revised experiments below.
+TransAlpha ranks stocks every 15 minutes using 400 factors and 16 bars of history. The 2024 study covers **CSI 300 and CSI 500**, 14 models, three component ablations and five seeds.
 
 ## Quick start
 
-Use Bash and Python 3.10+. For GPU support, replace the CPU installation line with the command from the [PyTorch installer](https://pytorch.org/get-started/locally/).
+Use Bash and Python 3.10+. For CUDA, use the matching [PyTorch installation command](https://pytorch.org/get-started/locally/) in place of the CPU line.
 
 ```bash
 git clone https://github.com/xybarnett/TransAlpha.git
@@ -29,18 +30,18 @@ source .venv/bin/activate
 python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
 python -m pip install ".[plots,portfolio]"
 
-market=csi500  # or csi300
+market=csi300  # or csi500
 transalpha download --market "$market"
 transalpha check --market "$market"
-transalpha run --market "$market" --model transalpha --seed 42 --device auto --out runs/first
+run=(--market "$market" --model transalpha --seed 42 --out "runs/first-$market")
+transalpha run "${run[@]}" --device auto --epochs 5 --patience 2
 ```
 
-This fits one model for up to five epochs and evaluates its best checkpoint. See [data layout and preprocessing](docs/data.md) for input details. To skip training, [replay released checkpoints](docs/guide.md#checkpoint-replay) using only the test split.
+This downloads the [preprocessed splits and execution prices](docs/data.md), trains one model and evaluates its best checkpoint. See [five-seed reproduction](#reproduce-both-markets) for the main tables. To skip training, [use the released checkpoints](docs/guide.md#checkpoint-replay). To inspect results without Python, [open the main report](https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0/TransAlpha-2024.pdf).
 
-| Market | Processed splits | Checkpoints | Five-seed forecasts |
-| --- | ---: | --- | --- |
-| [CSI 300](docs/csi300.md) | [7.03 GiB](https://github.com/xybarnett/TransAlpha/releases/tag/v0.2.0) | [85 fits](https://github.com/xybarnett/TransAlpha/releases/download/v0.6.0/csi300-checkpoints.zip) | [Tables and figures](https://github.com/xybarnett/TransAlpha/releases/download/v0.6.0/csi300-forecasts.zip) |
-| [CSI 500](docs/csi500.md) | [11.59 GiB](https://github.com/xybarnett/TransAlpha/releases/tag/v0.5.0) | [85 fits](https://github.com/xybarnett/TransAlpha/releases/download/v0.6.0/csi500-checkpoints.zip) | [Tables and figures](https://github.com/xybarnett/TransAlpha/releases/download/v0.6.0/csi500-forecasts.zip) |
+[Models](models/) · [Python pipeline](srcs/) · [Shared settings](srcs/defaults.json) · [Linux scripts](scripts/) · [Tests](tests/) · [Historical replay](legacy/README.md)
+
+**Tutorials**  [Tune](docs/guide.md#tune) · [Train](docs/guide.md#train) · [Evaluate](docs/guide.md#evaluate) · [Optimize](docs/guide.md#optimize) · [Ablate](docs/guide.md#ablate) · [Visualize](docs/guide.md#visualize)
 
 ## Model and training
 
@@ -53,36 +54,42 @@ This fits one model for up to five epochs and evaluates its best checkpoint. See
 
 ## Results
 
-Each market covers **14 models and three ablations across five seeds** (42–46). The table shows TransAlpha test means ± sample SD. We select each checkpoint by validation Rank IC, breaking ties with IC.
+### Forecasts
 
-| 2024 test | IC ↑ | Rank IC ↑ | ICIR ↑ | Rank ICIR ↑ |
+TransAlpha’s test means ± sample SD across seeds 42–46 are shown below. All models use the same validation selection rule. [Compare all 14 models](docs/results.md#forecasts)
+
+| Market | IC ↑ | Rank IC ↑ | ICIR ↑ | Rank ICIR ↑ |
 | --- | ---: | ---: | ---: | ---: |
-| [CSI 300](docs/csi300.md) | 0.06155 ± 0.00140 | 0.07249 ± 0.00447 | 0.35416 ± 0.03114 | 0.39881 ± 0.02932 |
-| [CSI 500](docs/csi500.md) | 0.05840 ± 0.00314 | 0.06439 ± 0.00242 | 0.34826 ± 0.03327 | 0.37426 ± 0.03933 |
+| CSI 300 | 0.06155 ± 0.00140 | 0.07249 ± 0.00447 | 0.35416 ± 0.03114 | 0.39881 ± 0.02932 |
+| CSI 500 | 0.05840 ± 0.00314 | 0.06439 ± 0.00242 | 0.34826 ± 0.03327 | 0.37426 ± 0.03933 |
 
-Each report shows the top three models per metric, the Rank IC for each seed and paired changes for the ablations.
+### Historical median spreads
 
-| Market | Forecasts | Ablations | Prediction similarity | Earlier simulations |
-| --- | --- | --- | --- | --- |
-| CSI 300 | [14 models](docs/csi300.md#five-seed-forecasts) | [Three components](docs/csi300.md#ablations) | [Heatmap and tree](docs/csi300.md#similarity) | [Portfolios](docs/csi300.md#portfolio-simulations) |
-| CSI 500 | [14 models](docs/csi500.md#five-seed-forecasts) | [Three components](docs/csi500.md#ablations) | [Heatmap and tree](docs/csi500.md#similarity) | [Portfolios](docs/csi500.md#portfolio-simulations) |
+The main comparison uses the original median-split calculation with model and market name adjustments removed. It measures separation between the two groups on overlapping forward labels. Each day averages 16 spreads and includes a fixed 0.1% deduction. **AR/Vol** is the original ratio of annualized spread to volatility.
 
-> [!CAUTION]
-> The earlier equal-weight and CVXPY simulations use **three seeds** and assume one-bar returns. The files omit exit times. Overlap could inflate P&L and affect risk estimates. [Return timing](docs/data.md#return-timing)
+| Market | AR | AR/Vol | Sharpe | MDD | Turnover |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| CSI 300 | 25.15% | 2.385 | 2.191 | 8.03% | 12.15% |
+| CSI 500 | 25.13% | 2.417 | 2.224 | 6.06% | 13.15% |
 
-### Reproduce the five-seed forecasts
+[Main tables](docs/results.md#historical-median-spreads) · [Component ablations](docs/ablations.md) · [Heatmaps and dendrograms](docs/results.md#prediction-similarity) · [Report PDF](https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0/TransAlpha-2024.pdf)
+
+> [!IMPORTANT]
+> Signals arrive every 15 minutes. The [labels span 17–32 bars](docs/data.md#return-timing). A spread ignores position sizes. The [separate trading simulations](docs/portfolios.md) use observed prices and full rebalancing. TransAlpha’s gross returns were positive, but both allocations lost money after fees in both markets. [P&L curves](docs/pnl.md) · [Portfolio supplement](https://github.com/xybarnett/TransAlpha/releases/download/v0.7.0/TransAlpha-portfolios.pdf)
+
+### Reproduce both markets
 
 ```bash
-market=csi500  # or csi300
-scripts/study.sh --market "$market" --out "runs/forecast-$market" --forecast-only \
-  --seeds 42 43 44 45 46 --epochs 5 --patience 2
+for market in csi300 csi500; do
+  transalpha download --market "$market"
+  scripts/study.sh --market "$market" --out "runs/forecast-$market" \
+    --forecast-only --seeds 42 43 44 45 46 --epochs 5 --patience 2 --device auto
+  scripts/replay_spreads.sh --market "$market" --study "runs/forecast-$market" \
+    --out "runs/spreads-$market"
+done
 ```
 
-[Extend a three-seed study](docs/guide.md#five-seed-forecasts) · [Replay the earlier simulations](docs/guide.md#full-study)
-
-[Models](models/) · [Pipeline](srcs/) · [Shared defaults](srcs/defaults.json) · [Linux scripts](scripts/) · [Tests](tests/)
-
-**Tutorials**  [Tune](docs/guide.md#tune) · [Train](docs/guide.md#train) · [Evaluate](docs/guide.md#evaluate) · [Ablate](docs/guide.md#ablate) · [Optimize](docs/guide.md#optimize) · [Visualize](docs/guide.md#visualize)
+[Checkpoints and data](docs/results.md#files) · [Median-spread method](docs/guide.md#median-spread-replay) · [Reproduce the portfolio supplement](docs/guide.md#full-study) · [Verify results](docs/guide.md#check-the-results)
 
 ## Citation
 

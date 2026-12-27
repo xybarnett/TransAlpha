@@ -6,11 +6,11 @@ from importlib.util import find_spec
 import h5py
 import torch
 
-from .backtest import validate_options
+from .backtest import Execution, validate_options
 from .config import reserve
 from .evaluate import evaluate
 from .models import MODELS, VARIANTS
-from .optimize import optimize, validate_optimizer
+from .optimize import optimize, relative_variance, validate_optimizer
 from .report import read_record
 from .summary import summary, summary_paths
 from .train import parameters, train
@@ -76,10 +76,13 @@ def study(run, cfg, data, *, from_checkpoints=False, forecast_only=False, reuse_
     if not forecast_only:
         if any(find_spec(name) is None for name in ("cvxpy", "clarabel")):
             raise ValueError("Install the portfolio extra with pip install '.[portfolio]'")
-        validate_options(cfg["backtest"], cfg["dataset"])
-        if cfg["backtest"]["horizon_bars"] != 1:
-            raise ValueError("Optimization requires --horizon-bars 1")
-        validate_optimizer(cfg["optimization"])
+        validate_options(cfg["backtest"])
+        params = cfg["optimization"]
+        validate_optimizer(params)
+        execution = Execution.load(run.inputs(data), cfg["dataset"])
+        risk = relative_variance(
+            execution.prices.close, params["lookback"], params["variance_floor"]
+        )
     reserve(*summary_paths(run, opts["seeds"], forecast_only))
     items = [
         replace(run, model=model, seed=seed) for seed in opts["seeds"] for model in opts["models"]
@@ -110,5 +113,5 @@ def study(run, cfg, data, *, from_checkpoints=False, forecast_only=False, reuse_
             train(item, local, item.inputs(data))
         evaluate(item, local, data)
         if not forecast_only:
-            optimize(item, local, data)
+            optimize(item, local, data, execution=execution, risk=risk)
     summary(run, opts["models"], opts["seeds"], forecast_only=forecast_only)

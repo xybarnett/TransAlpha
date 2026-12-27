@@ -2,7 +2,7 @@
 
 # Preprocessed panels
 
-The [downloader](../srcs/download.py) resumes interrupted transfers, joins the release parts and checks their SHA-256 hashes. It also verifies the three assembled HDF5 files. No raw cross-section files are required.
+The [downloader](../srcs/download.py) resumes interrupted transfers, joins the release parts and checks their SHA-256 hashes. It verifies the three assembled splits and the matching execution file. No raw cross-section files are required.
 
 ```bash
 market=csi500  # or csi300
@@ -11,18 +11,20 @@ transalpha download --market "$market" --verify-only
 transalpha check --market "$market"
 ```
 
-Set `TRANSALPHA_DATA` to the parent of `processed/` to use another disk. For checkpoint replay, download only `--split test`. The full `check` command requires all three splits.
+Set `TRANSALPHA_DATA` to the parent of `processed/` to use another disk. For the main report from checkpoints, download only `--split test`. Add `--split execution` for the portfolio supplement. The full `check` command requires all three splits.
 
 ```text
 data/processed/
 ├── csi300/
 │   ├── csi300_20210104_20230928_train.h5
 │   ├── csi300_20231009_20231229_val.h5
-│   └── csi300_20240102_20241231_test.h5
+│   ├── csi300_20240102_20241231_test.h5
+│   └── execution.h5     # portfolios only
 └── csi500/
     ├── csi500_20210104_20230928_train.h5
     ├── csi500_20231009_20231229_val.h5
-    └── csi500_20240102_20241231_test.h5
+    ├── csi500_20240102_20241231_test.h5
+    └── execution.h5     # portfolios only
 ```
 
 | Market manifest | Train rows | Validation rows | Test rows | Scored rows | Test tickers |
@@ -50,7 +52,7 @@ Each row represents one stock at one timestamp. The examples below come from the
 | `ticker` | `[N]` bytes | Stock identifier, `000001.SZ` |
 | `x` | `[N, 400]` float32 | Factors in sorted column order, starting with `1.35063, −0.05139, −0.12401` |
 | `y` | `[N, 1]` float64 | Standardized target, `−0.34451` |
-| `original_returns` | `[N, 1]` float64 | Unscaled return for simulation, `−0.016044` |
+| `original_returns` | `[N, 1]` float64 | Unscaled forecasting target, `−0.016044` |
 | `filter_cond` | `[N]` int64 | Within split dates, `1` |
 | `pos_cum` | `[N]` float64 | Running observation count for that ticker, `1` |
 
@@ -74,9 +76,21 @@ Each 2024 test panel has 3,872 timestamps over 242 days. The first 15 supply his
 
 ## Return timing
 
-The [paper](https://www.ijcai.org/proceedings/2026/0580.pdf#page=2) defines one-bar forward returns. The backtest matches a score at time $t$ with that row’s `original_returns`. For the risk estimate, the return at $t-1$ is assumed to be known by $t$.
+**A new signal arrives every 15 minutes.** The supplied labels span multiple bars. Checking the original provider CSV against all 12,075,717 observations in the six panels reproduced the stored returns. Entry is the next bar’s open. Exit is the closing price of the trading day after the entry day, 17–32 exchange slots after the signal. Some missing prices were carried forward in the labels.
 
-The pooled Pearson correlation of returns for the same stock in consecutive test slots is **0.95163** for CSI 300 and **0.95257** for CSI 500, excluding pairs with missing observations. The files omit exit timestamps, so correlation alone cannot establish overlap. Overlapping labels could count a price move more than once and introduce future information into risk estimates. Interpret the portfolio metrics as simulations. Forecast metrics use cross-sectional scores and targets directly.
+For example, the 09:45 signal for 000001.SZ on 2 January 2024 used 12.69 at the next open and 12.4864 at the 3 January close. The label is −1.6044%. A portfolio rebalanced every bar cannot earn this whole return at each update. Forecast metrics use 3,857 signal times in 2024, including 17 with outcomes in early January 2025. The trading account uses prices in 2024 only.
+
+### Execution prices
+
+The three preprocessed splits support training, forecasting and median-spread replay. The default download also installs the matching 2024 execution file. To add just this file to an existing installation, run
+
+```bash
+transalpha download --market "$market" --split execution
+```
+
+The [v0.7.0 assets](https://github.com/xybarnett/TransAlpha/releases/tag/v0.7.0) are named `<market>-execution.h5`. The downloader verifies the SHA-256 digest and saves the selected file as `execution.h5` beside the test split. Keys `time` and `ticker` index time-by-stock arrays `open`, `close` and `traded` (positive volume). The loader checks the grid against the test panel.
+
+The provider CSV stays private. Owners can rebuild the price grid in a separate data directory containing the test split with `scripts/prices.sh --market "$market" --source data/label_insample.csv`. The [builder](../srcs/prices.py) streams the file and checks each matched label. See [portfolio metrics](guide.md#portfolio-metrics) for fills and costs.
 
 ## Additional markets
 

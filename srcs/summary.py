@@ -7,30 +7,56 @@ import h5py
 import numpy as np
 import pandas as pd
 
+from .audit_tables import verify_tables
+from .backtest import path_statistics, summarize
 from .config import reserve, write_json
 from .models import VARIANTS
 from .plot import comparison, draw_correlations
 from .pnl import draw_pnl
-from .report import FORECAST, PORTFOLIO, read_record, results
-from .style import STRATEGIES
+from .report import FORECAST, PORTFOLIO, PROTOCOL_FIELDS, read_record, results
+from .style import ABLATION_ORDER, STRATEGIES
 from .tables import result_table
 
 
-def _path(run, strategy, times):
+def _path(run, strategy, times, info, row):
     name = "portfolio" if strategy == "equal" else "optimized"
-    ledger = pd.read_csv(run.metrics / f"{name}.csv.gz", usecols=["time", "net"])
-    if not np.array_equal(ledger.time, times) or not np.isfinite(ledger.net).all():
+    cols = ["net", "gross"]
+    ledger = pd.read_csv(run.metrics / f"{name}.csv.gz", index_col="time")
+    if (
+        len(ledger) != info["portfolio_intervals"]
+        or not ledger.index.is_monotonic_increasing
+        or not ledger.index.is_unique
+        or ledger.index[0] != info["first_fill"]
+        or ledger.index[-1] != info["last_mark"]
+        or ledger.index[0] <= times[0]
+        or not pd.Index(times[1:]).isin(ledger.index).all()
+        or not np.isfinite(ledger[cols]).all().all()
+    ):
         raise ValueError(f"Invalid {strategy} ledger for {run.key}")
-    daily = (1 + ledger.net).groupby(ledger.time.str[:8]).prod() - 1
+    daily = (1 + ledger[cols]).groupby(ledger.index.str[:8]).prod() - 1
+    net = (1 + daily.net).cumprod() - 1
+    recomputed = summarize(ledger, info["annual_days"], info["risk_free"])
+
+    def matches(k):
+        value = recomputed[k]
+        return pd.isna(row[k]) if value is None else np.isclose(value, row[k], rtol=0, atol=1e-9)
+
+    if (
+        len(daily) != info["portfolio_days"]
+        or not all(matches(k) for k in PORTFOLIO)
+        or not np.allclose((1 + ledger.net).cumprod(), ledger.nav, rtol=0, atol=1e-10)
+    ):
+        raise ValueError(f"Portfolio statistics differ from the ledger for {run.key}")
     return pd.DataFrame(
-        {
-            "date": daily.index,
-            "model": run.model,
-            "seed": run.seed,
-            "strategy": strategy,
-            "daily_return": daily.values,
-            "cumulative_pnl": (1 + daily.values).cumprod() - 1,
-        }
+        dict(
+            date=daily.index,
+            model=run.model,
+            seed=run.seed,
+            strategy=strategy,
+            daily_return=daily.net.values,
+            gross_return=daily.gross.values,
+            cumulative_pnl=net.values,
+        )
     )
 
 
@@ -42,12 +68,45 @@ def _stats(frame, keys, columns):
     return mean.join(grouped.std(ddof=1).where(complete).add_suffix("_std"))
 
 
+def risk_report(daily, info, tables, plots, main):
+    """Separate the effect of fees from each model's underlying strategy."""
+    records = []
+    for (model, strategy, seed), group in daily.groupby(["model", "strategy", "seed"], sort=False):
+        for basis, series in (("gross", group.gross_return), ("net", group.daily_return)):
+            metrics = path_statistics(series, info["annual_days"], info["risk_free"])
+            records.append(dict(model=model, strategy=strategy, seed=seed, basis=basis, **metrics))
+    frame = pd.DataFrame(records).astype({"ir": float})
+    frame.to_csv(tables / "risk_by_seed.csv", index=False)
+    stats = _stats(frame, ["model", "strategy", "basis"], list(metrics))
+    stats.to_csv(tables / "risk.csv")
+    variants = [m for m in ABLATION_ORDER if m in info["models"]]
+    for strategy in STRATEGIES:
+        gross = stats.xs((strategy, "gross"), level=("strategy", "basis"))
+        stem = f"gross_{strategy}"
+        result_table(gross.loc[main], info, plots / f"{stem}.png", strategy=strategy, gross=True)
+        if "transalpha" in variants and len(variants) > 1:
+            result_table(
+                gross.loc[variants],
+                info,
+                plots / f"{stem}_ablations.png",
+                strategy=strategy,
+                gross=True,
+                ablation=True,
+            )
+
+
 def _ablations(frame, columns):
     subset = frame[frame.model.isin(VARIANTS)].copy()
     full = subset[subset.model == "transalpha"].set_index("seed")
-    for metric in ("ic", "rank_ic"):
+    paired = (
+        ("ic", "rank_ic")
+        if "ic" in columns
+        else ("annual_return", "sharpe", "max_drawdown", "turnover")
+    )
+    for metric in paired:
         subset["delta_" + metric] = subset[metric] - subset.seed.map(full[metric])
-    return _stats(subset, "model", [*columns, "delta_ic", "delta_rank_ic"])
+    table = _stats(subset, "model", [*columns, *("delta_" + k for k in paired)])
+    return table.loc[[m for m in ABLATION_ORDER if m in table.index]]
 
 
 def collect(run, models, seeds, *, forecast_only=False):
@@ -88,31 +147,23 @@ def collect(run, models, seeds, *, forecast_only=False):
                     records.append(forecast)
                     continue
                 optimized = read_record(item, "optimized.json")
-                if optimized["epoch"] != epoch or any(
-                    optimized[k] != info[k]
-                    for k in (
-                        "horizon_bars",
-                        "annual_days",
-                        "cost_bps",
-                        "cost_mode",
-                        "risk_free",
-                        "intervals",
-                        "days",
-                    )
+                if (
+                    optimized["epoch"] != epoch
+                    or any(optimized[k] != info[k] for k in PROTOCOL_FIELDS)
+                    or any(optimized[k] != info["portfolio_" + k] for k in ("days", "intervals"))
                 ):
                     raise ValueError(f"Portfolio settings or epochs differ at {item.key}")
                 if params is not None and optimized["optimization"] != params:
                     raise ValueError(f"Optimization settings differ at {item.key}")
                 params = optimized["optimization"]
                 for strategy, row in (("equal", frame.loc[item.model]), ("optimized", optimized)):
-                    path = _path(item, strategy, times)
+                    path = _path(item, strategy, times, info, row)
                     paths.append(path)
                     records.append(
                         {
                             **forecast,
                             "strategy": strategy,
                             **{k: row[k] for k in PORTFOLIO},
-                            "cumulative_pnl": path.cumulative_pnl.iloc[-1],
                         }
                     )
     reference.update(
@@ -124,8 +175,9 @@ def collect(run, models, seeds, *, forecast_only=False):
     )
     if not forecast_only:
         reference["optimization"] = params
+        reference["portfolio_ir"] = "Unavailable. No reference return series supplied."
     return (
-        pd.DataFrame(records),
+        pd.DataFrame(records) if forecast_only else pd.DataFrame(records).astype({"ir": float}),
         pd.concat(paths, ignore_index=True) if paths else None,
         np.mean(matrices, axis=0),
         reference,
@@ -150,25 +202,31 @@ def summary(run, models, seeds, *, forecast_only=False):
     write_json(tables / "settings.json", info)
     rows.to_csv(tables / "per_seed.csv", index=False)
     if not forecast_only:
-        portfolios = _stats(rows, ["model", "strategy"], (*PORTFOLIO, "cumulative_pnl"))
+        portfolios = _stats(rows, ["model", "strategy"], PORTFOLIO)
         portfolios.to_csv(tables / "portfolios.csv")
         daily.to_csv(tables / "daily_pnl.csv.gz", index=False)
+        risk_report(daily, info, tables, plots, main)
         draw_pnl(daily, main, info, plots)
-    columns = FORECAST if forecast_only else (*FORECAST, *PORTFOLIO)
-    seed_scores = (
-        rows.pivot(index="model", columns="seed", values="rank_ic")[seeds]
-        if forecast_only
-        else None
-    )
-    for strategy in (None,) if forecast_only else STRATEGIES:
-        subset = rows if forecast_only else rows[rows.strategy == strategy]
+    forecasts = rows.drop_duplicates(["model", "seed"])
+    for strategy in (None,) if forecast_only else (None, *STRATEGIES):
+        subset = forecasts if strategy is None else rows[rows.strategy == strategy]
+        columns = FORECAST if strategy is None else PORTFOLIO
+        seed_scores = (
+            forecasts.pivot(index="model", columns="seed", values="rank_ic")[seeds]
+            if strategy is None
+            else None
+        )
         table = _stats(subset, "model", columns).loc[main]
         stem = "results_optimized" if strategy == "optimized" else "results"
+        if strategy is None and not forecast_only:
+            stem = "forecasts"
         table.to_csv(tables / f"{stem}.csv")
         result_table(table, info, plots / f"{stem}.png", strategy=strategy, seed_scores=seed_scores)
         if "transalpha" in models and set(VARIANTS[1:]).intersection(models):
             ablations = _ablations(subset, columns)
             name = "ablations_optimized" if strategy == "optimized" else "ablations"
+            if strategy is None and not forecast_only:
+                name = "forecast_ablations"
             ablations.to_csv(tables / f"{name}.csv")
             result_table(
                 ablations,
@@ -181,5 +239,8 @@ def summary(run, models, seeds, *, forecast_only=False):
     if len(main) > 1:
         pd.DataFrame(matrix, index=main, columns=main).to_csv(tables / "correlations.csv")
         draw_correlations(matrix, main, run.market, plots / "heatmap.pdf", plots / "dendrogram.pdf")
-    print(table[list(FORECAST)].round(5).to_string())
+    verify_tables(run, models, seeds, tables, forecast_only).to_csv(
+        tables / "table_checks.csv", index=False
+    )
+    print(_stats(forecasts, "model", FORECAST).loc[main, list(FORECAST)].round(5).to_string())
     print(f"Saved {tables} and {plots}")

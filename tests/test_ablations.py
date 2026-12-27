@@ -41,7 +41,8 @@ def test_pooling_and_shared_initialization(market):
         )
 
 
-def test_ablations_and_report(market, tmp_path):
+def test_ablations_and_report(priced_market, tmp_path):
+    market = priced_market
     base = ["--market", "csi300", "--out", str(tmp_path), "--seed", "17"]
     main(
         [
@@ -55,8 +56,7 @@ def test_ablations_and_report(market, tmp_path):
             "2",
             "--device",
             "cpu",
-            "--horizon-bars",
-            "1",
+            "--portfolio",
             "--cost-mode",
             "closed",
             "--cost-bps",
@@ -66,7 +66,12 @@ def test_ablations_and_report(market, tmp_path):
     runs = [Run(tmp_path, "csi300", model, 17) for model in VARIANTS]
     folder = runs[0].tables
     table = pd.read_csv(folder / "ablations.csv", index_col="model")
-    assert tuple(table.index) == VARIANTS
+    assert tuple(table.index) == (
+        "transalpha",
+        "transalpha_no_temporal",
+        "transalpha_no_csd",
+        "transalpha_no_pooling",
+    )
     np.testing.assert_allclose(
         table.delta_rank_ic, table.rank_ic - table.rank_ic.iloc[0], atol=1e-12
     )
@@ -76,20 +81,19 @@ def test_ablations_and_report(market, tmp_path):
         assert history["training"]["epochs"] == 1 and history["seed"] == 17
         ledger = pd.read_csv(run.metrics / "portfolio.csv.gz")
         assert ledger.closed.iloc[0] == 0
-        assert ledger.closed.iloc[-1] >= 1
-        assert ledger.closed.sum() == pytest.approx(ledger.traded.sum() / 2)
-        np.testing.assert_allclose(ledger.gross - ledger.net, ledger.closed * 0.001, atol=1e-12)
+        assert ledger.closed.iloc[-1] > 0.95
+        np.testing.assert_allclose(ledger.cost, ledger.closed * 0.001, atol=1e-12)
     with pytest.raises(ValueError, match="Duplicate"):
         results([runs[0], runs[0]])
     pytest.importorskip("matplotlib")
     main(["report", *base, "--models", *VARIANTS])
     summary = pd.read_csv(folder / "results.csv", index_col="model")
-    pd.testing.assert_frame_equal(table[summary.columns], summary)
+    pd.testing.assert_frame_equal(table.loc[summary.index, summary.columns], summary)
     assert (runs[0].plots / "results.png").read_bytes().startswith(b"\x89PNG")
     # Protect comparisons if the fee setting differs across runs.
     last = runs[-1].metrics / "backtest.json"
     report = json.loads(last.read_text())
-    report["cost_mode"] = "traded"
+    report["cost_bps"] = 0.0
     last.write_text(json.dumps(report))
     with pytest.raises(ValueError, match="Inconsistent"):
         results(runs)

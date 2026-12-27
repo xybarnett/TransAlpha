@@ -4,9 +4,9 @@ from dataclasses import dataclass
 
 LABELS = {
     "transalpha": "TransAlpha",
-    "transalpha_no_csd": "Without CSD",
-    "transalpha_no_temporal": "Without TAG",
-    "transalpha_no_pooling": "Mean pooling",
+    "transalpha_no_csd": "w/o CSD",
+    "transalpha_no_temporal": "w/o TAG",
+    "transalpha_no_pooling": "w/o SP",
     "dlinear": "DLinear",
     "rlinear": "RLinear",
     "tide": "TiDE",
@@ -23,6 +23,13 @@ LABELS = {
     "itransformer": "iTransformer",
     "fedformer": "FEDformer",
 }
+
+ABLATION_ORDER = (
+    "transalpha",
+    "transalpha_no_temporal",
+    "transalpha_no_csd",
+    "transalpha_no_pooling",
+)
 
 STRATEGIES = {"equal": "Equal weight", "optimized": "CVXPY"}
 SERIF = "DejaVu Serif"
@@ -96,3 +103,7 @@ def axes_style(ax, theme):
     ax.tick_params(colors=theme.muted, labelsize=10, length=0, pad=6)
     ax.set_axisbelow(True)
     ax.grid(axis="y", color=theme.rule, lw=0.6)
+
+
+def fee_label(settings):
+    return f"{settings['cost_bps']:g} bp on closed notional"

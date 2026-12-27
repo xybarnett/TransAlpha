@@ -18,6 +18,8 @@ def test_release_scope(tmp_path, monkeypatch, market):
 
     monkeypatch.setattr(download, "urlopen", offline)
     manifest = json.loads(files("transalpha").joinpath(market + ".json").read_text())
+    assert manifest["execution"]["name"] == market + "-execution.h5"
+    assert manifest["execution"]["url"].endswith("/v0.7.0")
     assert len(manifest["files"]) == 3
     assert {name.split("_")[-1] for name in manifest["files"]} == {"train.h5", "val.h5", "test.h5"}
     for name, record in manifest["files"].items():
@@ -73,3 +75,25 @@ def test_reject_wrong_content(market, tmp_path):
     with pytest.raises(ValueError, match="SHA-256 mismatch"):
         download.restore(target, "", {"parts": [part]})
     assert not target.exists() and partial.stat().st_size == 0
+
+
+def test_execution_download_only(tmp_path, monkeypatch):
+    from transalpha.config import data_root
+
+    path = data_root() / "processed/csi300/execution.h5"
+    if not path.is_file():
+        pytest.skip("Requires the real CSI 300 execution grid")
+
+    def serve(request, timeout):
+        assert request.full_url.endswith("/v0.7.0/csi300-execution.h5")
+        stream = path.open("rb")
+        stream.status = 200
+        return stream
+
+    monkeypatch.setattr(download, "urlopen", serve)
+    args = ["download", "--market", "csi300", "--data", str(tmp_path), "--split", "execution"]
+    main(args)
+    main([*args, "--verify-only"])
+    assert list((tmp_path / "processed/csi300").iterdir()) == [
+        tmp_path / "processed/csi300/execution.h5"
+    ]

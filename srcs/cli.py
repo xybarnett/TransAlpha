@@ -21,6 +21,8 @@ def parser():
     for name, help_text in {
         "config": "print effective JSON settings",
         "download": "fetch or verify the released CSI 300 or CSI 500 files",
+        "prices": "build execution.h5 from the provider label CSV",
+        "verify": "audit scores, weights, trades and portfolio statistics",
         "check": "validate the three market splits",
         "tune": "compare optimizer settings on validation data only",
         "train": "fit and save the best checkpoint",
@@ -41,9 +43,25 @@ def parser():
         if name not in ("plot", "report", "summary"):
             p.add_argument("--data", help="root containing processed/")
         if name == "download":
-            p.add_argument("--split", choices=["train", "val", "test"], help="default: all three")
+            p.add_argument(
+                "--split",
+                choices=["train", "val", "test", "execution"],
+                help="default: three splits and execution prices",
+            )
             p.add_argument("--verify-only", action="store_true", help="check local hashes offline")
-        if name not in ("config", "download", "check"):
+        if name == "summary":
+            p.add_argument(
+                "--verify-only",
+                action="store_true",
+                help="check existing main and ablation tables against per-seed records",
+            )
+        if name == "prices":
+            p.add_argument("--source", type=Path, required=True)
+        if name == "ablations":
+            p.add_argument(
+                "--portfolio", action="store_true", help="include equal-weight portfolios"
+            )
+        if name not in ("config", "download", "check", "prices"):
             p.add_argument("--out", help="root for all stage outputs")
             if name in ("study", "summary"):
                 p.add_argument("--models", choices=MODELS, nargs="+")
@@ -97,24 +115,19 @@ def parser():
                     group.add_argument("--use-tuned", action="store_true")
         if name == "evaluate":
             p.add_argument("--checkpoint", type=Path, help="override automatic best.pt lookup")
-        if name in ("optimize", "study"):
+        if name in ("optimize", "study", "verify"):
             p.add_argument("--lookback", type=int, help="past bars for estimating risk")
             p.add_argument("--risk-aversion", type=float)
             p.add_argument("--turnover-penalty", type=float)
             p.add_argument("--max-weight", type=float, help="absolute weight cap per stock")
             p.add_argument("--variance-floor", type=float)
-        if name in ("backtest", "ablations", "optimize", "study"):
-            horizons = p.add_mutually_exclusive_group()
-            horizons.add_argument("--horizon-bars", type=int, help="verified fixed return horizon")
-            horizons.add_argument(
-                "--one-bar-returns", dest="horizon_bars", action="store_const", const=1
-            )
-            p.add_argument("--cost-bps", type=float)
+        if name in ("backtest", "ablations", "optimize", "study", "verify"):
             p.add_argument(
                 "--cost-mode",
-                choices=("traded", "closed"),
-                help="charge fees on all trades or only on exits",
+                choices=("closed",),
+                help="charge reductions and exits only",
             )
+            p.add_argument("--cost-bps", type=float, help="fee in basis points per unit closed")
             p.add_argument("--risk-free", type=float)
             p.add_argument("--annual-days", type=int)
         if name == "report":
@@ -139,8 +152,6 @@ def resolve(args):
         raise ValueError("Unknown model or market. Inspect transalpha config.")
     if exp["threads"] < 1 or not 0 <= exp["seed"] < 2**32:
         raise ValueError("Use positive threads and an unsigned 32-bit seed")
-    if cfg["backtest"]["cost_mode"] not in ("traded", "closed"):
-        raise ValueError("Select traded or closed as the cost mode")
     opts = cfg["training"]
     if (
         min(opts["epochs"], opts["patience"], opts["chunk_size"]) < 1
@@ -186,6 +197,14 @@ def dispatch(args):
         download(
             directory, run.market, getattr(args, "split", None), getattr(args, "verify_only", False)
         )
+    elif command == "prices":
+        from .prices import prepare_prices
+
+        prepare_prices(directory, args.source.expanduser(), cfg["dataset"])
+    elif command == "verify":
+        from .verify import verify
+
+        print(json.dumps(verify(run, cfg, data), indent=2))
     elif command == "check":
         check(directory, cfg["dataset"])
     elif command == "tune":
@@ -232,6 +251,17 @@ def dispatch(args):
                 forecast_only=forecast_only,
                 reuse_seeds=getattr(args, "reuse_seeds", ()),
             )
+        elif getattr(args, "verify_only", False):
+            from .audit_tables import verify_tables
+            from .summary import summary_paths
+
+            opts = cfg["study"]
+            tables, _ = summary_paths(run, opts["seeds"], forecast_only)
+            print(
+                verify_tables(run, opts["models"], opts["seeds"], tables, forecast_only).to_string(
+                    index=False
+                )
+            )
         else:
             summary(run, cfg["study"]["models"], cfg["study"]["seeds"], forecast_only=forecast_only)
     elif command == "optimize":
@@ -242,7 +272,12 @@ def dispatch(args):
         from .ablations import ablations
 
         ablations(
-            run, cfg, data, lr=getattr(args, "lr", None), decay=getattr(args, "weight_decay", None)
+            run,
+            cfg,
+            data,
+            portfolio=getattr(args, "portfolio", False),
+            lr=getattr(args, "lr", None),
+            decay=getattr(args, "weight_decay", None),
         )
     elif command == "report":
         from .report import report
