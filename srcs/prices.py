@@ -61,7 +61,9 @@ def load_prices(directory, panel):
     path = price_file(directory)
     if not path.is_file():
         raise FileNotFoundError(
-            f"Missing {path}. Install matching execution prices. For a released market, run transalpha download --market {directory.name} --split execution."
+            f"Missing {path}. Install matching execution prices. For a released market, "
+            "review the terms in transalpha download --help. If you agree, run "
+            f"transalpha download --market {directory.name} --split execution --accept-data-license."
         )
     with h5py.File(path) as h:
         result = Prices(

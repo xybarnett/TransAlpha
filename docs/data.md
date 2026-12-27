@@ -4,11 +4,15 @@
 
 ## Download and verify
 
+Read the [Data Use Agreement](../DATA_LICENSE.md) before downloading any split or execution file. You may train models, run backtests and publish aggregate results for noncommercial research. Do not redistribute the files, subsets or modified copies. Share the [release link](https://github.com/xybarnett/TransAlpha/releases/tag/v0.8.0) with collaborators so they can obtain their own copies.
+
+Use `--accept-data-license` only if you agree. The current downloader requires this flag for each new or resumed transfer. It stores no acceptance record. Local checks, including `--verify-only`, work without the flag.
+
 The [downloader](../srcs/download.py) resumes interrupted transfers, joins the release parts and checks their SHA-256 hashes. For the default download it checks all three assembled splits and the execution file. No raw cross-section files are required.
 
 ```bash
 market=csi500  # or csi300
-transalpha download --market "$market"
+transalpha download --market "$market" --accept-data-license
 transalpha download --market "$market" --verify-only
 transalpha check --market "$market"
 ```
@@ -26,7 +30,7 @@ To check a test-only installation, select the split in both commands.
 
 ```bash
 market=csi300
-transalpha download --market "$market" --split test
+transalpha download --market "$market" --split test --accept-data-license
 transalpha download --market "$market" --split test --verify-only
 ```
 
@@ -105,7 +109,7 @@ The three preprocessed splits support training, forecasting and median-spread re
 
 ```bash
 market=csi300  # or csi500
-transalpha download --market "$market" --split execution
+transalpha download --market "$market" --split execution --accept-data-license
 ```
 
 The [v0.8.0 assets](https://github.com/xybarnett/TransAlpha/releases/tag/v0.8.0) are named `<market>-execution.h5`. The downloader verifies the SHA-256 digest and saves the selected file as `execution.h5` beside the test split. Keys `time` and `ticker` index time-by-stock arrays `open`, `close` and `traded` (positive volume). The loader checks the grid against the test panel.

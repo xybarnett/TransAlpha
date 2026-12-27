@@ -9,6 +9,7 @@ from importlib.resources import files
 from urllib.request import Request, urlopen
 
 BLOCK = 2**20
+DATA_LICENSE_URL = "https://github.com/xybarnett/TransAlpha/blob/main/DATA_LICENSE.md"
 MANIFESTS = {"csi300": "csi300.json", "csi500": "csi500.json"}
 
 
@@ -89,11 +90,26 @@ def restore(path, url, record):
         raise ValueError(f"Could not save {path}. Rerun to resume. {exc}") from exc
 
 
-def download(directory, market, split=None, verify_only=False):
+def download(directory, market, split=None, verify_only=False, *, accept_data_license=False):
+    """Require explicit agreement for transfers, including resumed downloads."""
     if market not in MANIFESTS:
         raise ValueError(
             "Only CSI 300 and CSI 500 are distributed. Other markets require local splits."
         )
+
+    def install(path, url, record):
+        if verify_only or path.exists():
+            verify(path, record)
+        elif accept_data_license:
+            restore(path, url, record)
+        else:
+            raise ValueError(
+                "CSI data are for noncommercial research only. Redistribution is prohibited. "
+                f"Read the Data Use Agreement v1.0 at {DATA_LICENSE_URL} and rerun with "
+                "--accept-data-license only if you agree."
+            )
+        print(f"Verified {path} ({record['size']:,} bytes)", flush=True)
+
     spec = files("transalpha").joinpath(MANIFESTS[market])
     manifest = json.loads(spec.read_text(encoding="utf8"))
     for name, record in manifest["files"].items():
@@ -103,17 +119,8 @@ def download(directory, market, split=None, verify_only=False):
         others = [p for p in directory.glob("*_" + name.split("_")[-1]) if p != path]
         if others:
             raise ValueError(f"Found {others[0]}. Choose a separate --data root for this release.")
-        if verify_only or path.exists():
-            verify(path, record)
-        else:
-            restore(path, manifest["url"], record)
-        print(f"Verified {path} ({record['size']:,} bytes)", flush=True)
+        install(path, manifest["url"], record)
 
     if split in (None, "execution"):
         asset = manifest["execution"]
-        path = directory / "execution.h5"
-        if verify_only or path.exists():
-            verify(path, asset)
-        else:
-            restore(path, asset["url"], {**asset, "parts": [asset]})
-        print(f"Verified {path} ({asset['size']:,} bytes)")
+        install(directory / "execution.h5", asset["url"], {**asset, "parts": [asset]})

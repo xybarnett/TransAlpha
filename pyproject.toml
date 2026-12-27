@@ -4,10 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "transalpha"
-version = "0.8.0"
+version = "0.8.1"
 description = "Cross-sectional intraday forecasting experiments for TransAlpha (IJCAI 2026)"
 authors = [{name = "Xiao Yang"}]
 license = "MIT"
+license-files = ["LICENSE", "DATA_LICENSE.md"]
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = ["numpy>=1.26", "torch>=2.6", "h5py>=3.10", "scipy>=1.11", "pandas>=2.1"]

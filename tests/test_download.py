@@ -35,6 +35,37 @@ def test_release_scope(tmp_path, monkeypatch, market):
     assert not list(tmp_path.iterdir())
 
 
+@pytest.mark.parametrize("market", ["csi300", "csi500"])
+@pytest.mark.parametrize("split", [None, "train", "val", "test", "execution"])
+def test_download_needs_explicit_agreement(tmp_path, monkeypatch, capsys, market, split):
+    def refuse(*args, **kwargs):
+        pytest.fail("Started a transfer without agreement")
+
+    monkeypatch.setattr(download, "restore", refuse)
+    args = ["download", "--market", market, "--data", str(tmp_path)]
+    if split:
+        args.extend(["--split", split])
+    with pytest.raises(SystemExit) as exit_info:
+        main(args)
+    assert exit_info.value.code == 2
+    message = capsys.readouterr().err
+    assert download.DATA_LICENSE_URL in message
+    assert "--accept-data-license" in message
+    assert not list(tmp_path.iterdir())
+
+
+def test_acceptance_is_per_invocation(tmp_path, monkeypatch):
+    transfers = []
+    monkeypatch.setattr(download, "restore", lambda path, url, record: transfers.append(path))
+    args = ["download", "--market", "csi500", "--data", str(tmp_path)]
+    main([*args, "--accept-data-license"])
+    assert len(transfers) == 4
+    assert transfers[-1].name == "execution.h5"
+    with pytest.raises(SystemExit):
+        main(args)
+    assert len(transfers) == 4
+
+
 def describe(name, data):
     return {"name": name, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
 
@@ -94,6 +125,8 @@ def test_execution_download_only(tmp_path, monkeypatch):
 
     monkeypatch.setattr(download, "urlopen", serve)
     args = ["download", "--market", "csi300", "--data", str(tmp_path), "--split", "execution"]
+    main([*args, "--accept-data-license"])
+    monkeypatch.setattr(download, "urlopen", lambda *a, **kw: pytest.fail("Unexpected transfer"))
     main(args)
     main([*args, "--verify-only"])
     assert list((tmp_path / "processed/csi300").iterdir()) == [

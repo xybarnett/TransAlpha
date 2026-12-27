@@ -76,6 +76,8 @@ CSI 300 is on the left and CSI 500 on the right. Select a plot to see its full s
 
 The [v0.8.0 release](https://github.com/xybarnett/TransAlpha/releases/tag/v0.8.0) includes both markets, five seeds, and the current L1 portfolio rule. Download the [forecast and spread report](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.0/TransAlpha-2024.pdf) or the [CVXPY report](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.0/TransAlpha-portfolios.pdf) to inspect the full comparisons.
 
+**Before downloading** · The [Data Use Agreement](../DATA_LICENSE.md) permits noncommercial research and prohibits redistribution of the splits and execution grids, including modified copies. Both checkpoint ZIPs use the [MIT License](../LICENSE). Include its copyright and permission notice when redistributing the models.
+
 | Market | Preprocessed splits | Validation winners | Execution grid | Results | Target weights |
 | --- | --- | --- | --- | --- | --- |
 | CSI 300 | [7.03 GiB](https://github.com/xybarnett/TransAlpha/releases/tag/v0.8.0) | [85 checkpoints](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.0/csi300-checkpoints.zip) | [HDF5](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.0/csi300-execution.h5) | [Metrics and figures](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.0/csi300-results.zip) | [HDF5 archive](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.0/csi300-weights.zip) |

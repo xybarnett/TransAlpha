@@ -43,6 +43,15 @@ def parser():
         if name not in ("plot", "report", "summary"):
             p.add_argument("--data", help="root containing processed/")
         if name == "download":
+            from .download import DATA_LICENSE_URL
+
+            p.allow_abbrev = False
+            p.epilog = f"Data Use Agreement v1.0 · {DATA_LICENSE_URL}"
+            p.add_argument(
+                "--accept-data-license",
+                action="store_true",
+                help="accept the research-only, no-redistribution terms for this download",
+            )
             p.add_argument(
                 "--split",
                 choices=["train", "val", "test", "execution"],
@@ -202,7 +211,11 @@ def dispatch(args):
         from .download import download
 
         download(
-            directory, run.market, getattr(args, "split", None), getattr(args, "verify_only", False)
+            directory,
+            run.market,
+            getattr(args, "split", None),
+            verify_only=getattr(args, "verify_only", False),
+            accept_data_license=getattr(args, "accept_data_license", False),
         )
     elif command == "prices":
         from .prices import prepare_prices

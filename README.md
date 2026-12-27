@@ -6,7 +6,7 @@
 </h1>
 
 <p align="center">
-  <strong>Xiao Yang</strong> · Carleton University · <a href="https://www.ijcai.org/proceedings/2026/580">IJCAI 2026</a> · <a href="https://www.ijcai.org/proceedings/2026/0580.pdf">Paper ↗</a> · <a href="docs/results.md#files">Downloads</a> · <a href="#citation">Cite</a>
+  <strong>Xiao Yang</strong> · Carleton University · <a href="https://www.ijcai.org/proceedings/2026/580">IJCAI 2026</a> · <a href="https://www.ijcai.org/proceedings/2026/0580.pdf">Paper ↗</a> · <a href="docs/results.md#files">Downloads</a> · <a href="DATA_LICENSE.md">Data terms</a> · <a href="#citation">Cite</a>
 </p>
 
 <p align="center">
@@ -37,7 +37,15 @@ python -m pip check
 transalpha models
 ```
 
-Use `transalpha download --market csi300 --split test` to fetch and verify the [preprocessed test panel](docs/data.md#hdf5-layout). Substitute `csi500` for the other market. [Data and checksums](docs/data.md#download-and-verify) · [Project layout](docs/guide.md#project-layout)
+**Code and trained checkpoints** use the [MIT License](LICENSE). **CSI 300 and CSI 500 data** are for noncommercial research only. Redistribution of the panels, execution prices or modified copies is prohibited.
+
+Read the [Data Use Agreement](DATA_LICENSE.md). If you agree, fetch and verify the [test panel](docs/data.md#hdf5-layout) with
+
+```bash
+transalpha download --market csi300 --split test --accept-data-license
+```
+
+Substitute `csi500` for the other market. [Data and checksums](docs/data.md#download-and-verify) · [Project layout](docs/guide.md#project-layout)
 
 ## <img src="docs/assets/evaluate.svg" width="34" height="24" alt="">Step 2 — Evaluate a released checkpoint
 

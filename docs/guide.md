@@ -16,6 +16,8 @@ Run the commands in Bash from the repository root after [installation](../README
 
 [Models](../models/) define the networks. [Source modules](../srcs/) implement the pipeline. [Bash scripts](../scripts/) wrap the installed `transalpha` commands. [Legacy code](../legacy/README.md) handles historical replay. The public workflow starts with the [preprocessed HDF5 files](data.md#hdf5-layout).
 
+The code and both trained checkpoint archives use the [MIT License](../LICENSE). The CSI panels and execution prices are for noncommercial research only. Redistribution is prohibited. Read the [Data Use Agreement](../DATA_LICENSE.md) before running any download below. Use `--accept-data-license` only if you agree.
+
 ### Choose a market
 
 Set these variables **once per shell**. Replace `csi300` with `csi500` for the second market. A custom `TRANSALPHA_DATA` directory must contain `processed/<market>/`. See [configuration](../srcs/defaults.json) for the other supported profiles, which require compatible local panels.
@@ -53,7 +55,7 @@ For a single evaluation, run the block below. The default selection is TransAlph
 ```bash
 out="runs/one-$market"
 run=(--market "$market" --model "$model" --seed "$seed" --out "$out")
-transalpha download --market "$market" --split test &&
+transalpha download --market "$market" --accept-data-license --split test &&
   prepare_checkpoints "$out" &&
   scripts/evaluate.sh "${run[@]}" --device "$device" &&
   cat "$out/metrics/$market/$model/seed-$seed/evaluation.json"
@@ -69,8 +71,8 @@ This is the shortest route to the complete study without training. Use the [mark
 study="runs/replay-$market"
 (
   set -euo pipefail
-  transalpha download --market "$market" --split test
-  transalpha download --market "$market" --split execution
+  transalpha download --market "$market" --accept-data-license --split test
+  transalpha download --market "$market" --accept-data-license --split execution
   prepare_checkpoints "$study"
   scripts/study.sh --market "$market" --out "$study" --from-checkpoints \
     --device "$device" --seeds 42 43 44 45 46 --l1-penalty 1 --cost-bps 10
@@ -91,7 +93,7 @@ fit=(--device "$device" --epochs 5 --patience 2 --min-delta 0.00001)
 (
   set -euo pipefail
   for split in train val test; do
-    transalpha download --market "$market" --split "$split"
+    transalpha download --market "$market" --accept-data-license --split "$split"
   done
   transalpha check --market "$market"
 )
@@ -146,7 +148,7 @@ To train all models from scratch and run the trading simulations, use the [marke
 
 ```bash
 study="runs/full-$market"
-transalpha download --market "$market" &&
+transalpha download --market "$market" --accept-data-license &&
   scripts/study.sh --market "$market" --out "$study" --device "$device" \
     --seeds 42 43 44 45 46 --epochs 5 --patience 2 --l1-penalty 1 --cost-bps 10
 ```
@@ -199,7 +201,7 @@ The [spread tables](results.md#historical-median-spreads) measure separation bet
 After [evaluating a checkpoint](#evaluate-one-checkpoint) or [training one model](#fit-one-model), keep the same `run` array. Download observed quotes and solve for the target weights at each signal close.
 
 ```bash
-transalpha download --market "$market" --split execution &&
+transalpha download --market "$market" --accept-data-license --split execution &&
   scripts/optimize.sh "${run[@]}" --lookback 64 --risk-aversion 250 \
     --turnover-penalty 100 --l1-penalty 1 --max-weight 0.01 --cost-bps 10
 ```
