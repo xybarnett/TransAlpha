@@ -3,6 +3,7 @@
 import hashlib
 import io
 import json
+from importlib.metadata import version
 from importlib.resources import files
 
 import pytest
@@ -20,7 +21,8 @@ def test_release_scope(tmp_path, monkeypatch, market):
     manifest = json.loads(files("transalpha").joinpath(market + ".json").read_text())
     assert manifest["execution"]["name"] == market + "-execution.h5"
     assert manifest["url"] == manifest["execution"]["url"]
-    assert manifest["tag"] == "v0.8.0"
+    assert manifest["tag"] == f"v{version('transalpha')}"
+    assert download.DATA_LICENSE_URL.endswith(f"/{manifest['tag']}/DATA_LICENSE.md")
     assert manifest["url"].endswith("/" + manifest["tag"])
     assert len(manifest["files"]) == 3
     assert {name.split("_")[-1] for name in manifest["files"]} == {"train.h5", "val.h5", "test.h5"}
@@ -118,7 +120,7 @@ def test_execution_download_only(tmp_path, monkeypatch):
         pytest.skip("Requires the real CSI 300 execution grid")
 
     def serve(request, timeout):
-        assert request.full_url.endswith("/v0.8.0/csi300-execution.h5")
+        assert request.full_url.endswith(f"/v{version('transalpha')}/csi300-execution.h5")
         stream = path.open("rb")
         stream.status = 200
         return stream

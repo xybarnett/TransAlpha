@@ -1,6 +1,6 @@
 {
-  "tag": "v0.8.0",
-  "url": "https://github.com/xybarnett/TransAlpha/releases/download/v0.8.0",
+  "tag": "v0.8.1",
+  "url": "https://github.com/xybarnett/TransAlpha/releases/download/v0.8.1",
   "files": {
     "csi300_20210104_20230928_train.h5": {
       "size": 5155965064,
@@ -47,7 +47,7 @@
     }
   },
   "execution": {
-    "url": "https://github.com/xybarnett/TransAlpha/releases/download/v0.8.0",
+    "url": "https://github.com/xybarnett/TransAlpha/releases/download/v0.8.1",
     "name": "csi300-execution.h5",
     "size": 14572131,
     "sha256": "c8a85a16059e2568718326387995912eb55eb62de4cd4cc6c7939c3e9c5f2e91"

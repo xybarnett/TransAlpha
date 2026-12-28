@@ -2,6 +2,8 @@
 
 # Reproduce the 2024 experiments
 
+These commands reproduce the [revised CSI 300 and CSI 500 study](results.md#reproduction-scope). Signals arrive every 15 minutes. The [forecast labels](data.md#return-timing) span 17–32 trading bars.
+
 Run the commands in Bash from the repository root after [installation](../README.md#step-1--quick-start). Use a fresh output directory for each experiment. Commands that belong to the same run share that directory.
 
 | Goal | Start here | Required inputs |
@@ -27,7 +29,7 @@ market=csi300
 model=transalpha
 seed=42
 device=auto
-release=https://github.com/xybarnett/TransAlpha/releases/download/v0.8.0
+release=https://github.com/xybarnett/TransAlpha/releases/download/v0.8.1
 mkdir -p runs
 transalpha models
 ```
@@ -300,7 +302,7 @@ scripts/plot.sh --market "$market" --seed "$seed" --out "$study" --models gru tc
 | `metrics/<market>/seeds-42-43-44-45-46/` | Per-seed results, comparison tables, daily returns and settings |
 | `plots/<market>/seeds-42-43-44-45-46/` | Tables, similarity figures and P&L curves |
 
-The CLI retains every requested model. The [README selection](portfolios.md#selection) affects only the displayed subset. For results without a local run, see [download and inspect an archive](results.md#inspect-an-archive).
+The default study reports all 14 comparison models and groups the three ablations with TransAlpha separately. For results without a local run, see [download and inspect an archive](results.md#inspect-an-archive).
 
 ### Development
 

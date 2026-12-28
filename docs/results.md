@@ -1,10 +1,22 @@
-[TransAlpha](../README.md) / Results · [Ablations](ablations.md) · [CVXPY and P&L](portfolios.md) · [Main report](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.0/TransAlpha-2024.pdf)
+[TransAlpha](../README.md) / Results · [Ablations](ablations.md) · [CVXPY and P&L](portfolios.md) · [Main report](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.1/TransAlpha-2024.pdf)
 
 # 2024 results
 
 [Forecasts](#forecasts) · [Historical spreads](#historical-median-spreads) · [Similarity](#prediction-similarity) · [Files](#files)
 
 Each model’s summary gives the mean and sample SD across five independently trained seeds (42–46). **Bold**, ⋆ and † mark the top three values within each column and market. Ties share their best rank. All fits share the same test period, so dispersion describes training variability.
+
+## Reproduction scope
+
+The [paper](https://www.ijcai.org/proceedings/2026/0580.pdf) studies the full A-share market and four index segments. The public release includes **CSI 300 and CSI 500**. The [checkpoint tutorial](guide.md#checkpoint-replay) regenerates the revised comparisons for 14 models and three TransAlpha ablations, each trained with seeds 42–46. ModernTCN and iTransformer are available for separate runs.
+
+| What changed | How to interpret the release |
+| --- | --- |
+| Inputs | Windows follow one stock through 16 consecutive exchange slots. Training and validation each exclude the last 32 eligible signals. [Windowing](data.md#windowing) |
+| Forecasts | The paper describes a one-bar target. The supplied return runs from the next open to the close of the trading day after entry, spanning 17–32 bars. IC and Rank IC use those overlapping labels. [Timing example](data.md#return-timing) |
+| Portfolios | Median spreads describe forecast separation. Equal-weight and CVXPY portfolios use observed prices and next-open trades. We selected the CVXPY penalty on the evaluation year, so these comparisons are exploratory. [Trading assumptions](portfolios.md#selection) |
+
+The revised tables can differ from Tables 2 and 3 of the paper. The [historical audit](../legacy/README.md) documents the original behavior and the private prediction or checkpoint files required to investigate it.
 
 ## Forecasts
 
@@ -74,16 +86,16 @@ CSI 300 is on the left and CSI 500 on the right. Select a plot to see its full s
 
 [Current CVXPY results for all 170 runs](cvxpy-seeds.csv) · [Recompute the L1 targets](guide.md#checkpoint-replay)
 
-The [v0.8.0 release](https://github.com/xybarnett/TransAlpha/releases/tag/v0.8.0) includes both markets, five seeds, and the current L1 portfolio rule. Download the [forecast and spread report](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.0/TransAlpha-2024.pdf) or the [CVXPY report](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.0/TransAlpha-portfolios.pdf) to inspect the full comparisons.
+The [v0.8.1 release](https://github.com/xybarnett/TransAlpha/releases/tag/v0.8.1) includes both markets, five seeds, and the current L1 portfolio rule. Download the [forecast and spread report](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.1/TransAlpha-2024.pdf) or the [CVXPY report](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.1/TransAlpha-portfolios.pdf) to inspect the full comparisons.
 
 **Before downloading** · The [Data Use Agreement](../DATA_LICENSE.md) permits noncommercial research and prohibits redistribution of the splits and execution grids, including modified copies. Both checkpoint ZIPs use the [MIT License](../LICENSE). Include its copyright and permission notice when redistributing the models.
 
 | Market | Preprocessed splits | Validation winners | Execution grid | Results | Target weights |
 | --- | --- | --- | --- | --- | --- |
-| CSI 300 | [7.03 GiB](https://github.com/xybarnett/TransAlpha/releases/tag/v0.8.0) | [85 checkpoints](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.0/csi300-checkpoints.zip) | [HDF5](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.0/csi300-execution.h5) | [Metrics and figures](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.0/csi300-results.zip) | [HDF5 archive](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.0/csi300-weights.zip) |
-| CSI 500 | [11.59 GiB](https://github.com/xybarnett/TransAlpha/releases/tag/v0.8.0) | [85 checkpoints](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.0/csi500-checkpoints.zip) | [HDF5](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.0/csi500-execution.h5) | [Metrics and figures](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.0/csi500-results.zip) | [HDF5 archive](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.0/csi500-weights.zip) |
+| CSI 300 | [7.03 GiB](https://github.com/xybarnett/TransAlpha/releases/tag/v0.8.1) | [85 checkpoints](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.1/csi300-checkpoints.zip) | [HDF5](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.1/csi300-execution.h5) | [Metrics and figures](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.1/csi300-results.zip) | [HDF5 archive](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.1/csi300-weights.zip) |
+| CSI 500 | [11.59 GiB](https://github.com/xybarnett/TransAlpha/releases/tag/v0.8.1) | [85 checkpoints](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.1/csi500-checkpoints.zip) | [HDF5](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.1/csi500-execution.h5) | [Metrics and figures](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.1/csi500-results.zip) | [HDF5 archive](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.1/csi500-weights.zip) |
 
-[SHA-256 checksums](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.0/SHA256SUMS) · [Reproduce the full study](guide.md#full-study)
+[SHA-256 checksums](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.1/SHA256SUMS) · [Reproduce the full study](guide.md#full-study)
 
 
 ### Inspect an archive
@@ -92,7 +104,7 @@ The [v0.8.0 release](https://github.com/xybarnett/TransAlpha/releases/tag/v0.8.0
 (
   set -euo pipefail
   market=csi300  # or csi500
-  url=https://github.com/xybarnett/TransAlpha/releases/download/v0.8.0
+  url=https://github.com/xybarnett/TransAlpha/releases/download/v0.8.1
   mkdir -p runs
   mkdir "runs/released-$market"
   cd "runs/released-$market"

@@ -9,7 +9,7 @@ from importlib.resources import files
 from urllib.request import Request, urlopen
 
 BLOCK = 2**20
-DATA_LICENSE_URL = "https://github.com/xybarnett/TransAlpha/blob/main/DATA_LICENSE.md"
+DATA_LICENSE_URL = "https://github.com/xybarnett/TransAlpha/blob/v0.8.1/DATA_LICENSE.md"
 MANIFESTS = {"csi300": "csi300.json", "csi500": "csi500.json"}
 
 

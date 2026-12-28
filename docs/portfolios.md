@@ -1,4 +1,4 @@
-[TransAlpha](../README.md) / Portfolios · [Method](guide.md#optimize) · [Reproduce](guide.md#checkpoint-replay) · [Per-seed CSV](cvxpy-seeds.csv) · [Portfolio report](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.0/TransAlpha-portfolios.pdf)
+[TransAlpha](../README.md) / Portfolios · [Method](guide.md#optimize) · [Reproduce](guide.md#checkpoint-replay) · [Per-seed CSV](cvxpy-seeds.csv) · [Portfolio report](https://github.com/xybarnett/TransAlpha/releases/download/v0.8.1/TransAlpha-portfolios.pdf)
 
 # Trading costs and portfolio returns
 
@@ -10,7 +10,7 @@ We compared the original objective, L1 coefficients of 0.25, 0.50 and 1.00, a 45
 
 We selected **κ = 1** after examining the [six-rule study](https://github.com/xybarnett/TransAlpha/blob/d402a2a/docs/costs.md). It gave the highest mean net return for TransAlpha in both markets among the rules tested. This is an exploratory comparison on the same test year. We had no unused period with matched forecasts and execution prices to validate the choice.
 
-The [README](../README.md#step-6--cvxpy-portfolios) shows the 12 models with positive five-seed means for cumulative net return, annualized return and Sharpe in **both** markets. This retrospective screen excludes DeepAR and RLinear. It cannot be used to choose a model before trading. The full results below include both, along with all loss-making seeds and drawdowns. The CLI always retains the full set of requested models.
+The [README](../README.md#step-6--cvxpy-portfolios) and the tables below include all 14 comparison models in both markets. Rankings use all five seeds, including losses. The three ablations appear in a separate [component comparison](#portfolio-ablations).
 
 ## Verification
 

@@ -18,7 +18,12 @@
   <a href="https://matplotlib.org/"><img src="docs/assets/matplotlib.svg" height="30" alt="Matplotlib"></a>
 </p>
 
-TransAlpha ranks stocks every 15 trading minutes using 16 bars of history and 400 factors per stock. The [2024 study](docs/results.md) compares **14 models** and **three ablations** on CSI 300 and CSI 500 across five training seeds.
+Official repository for [TransAlpha, IJCAI 2026](https://www.ijcai.org/proceedings/2026/580). The model ranks stocks using 16 bars of history and 400 factors per stock.
+
+> [!IMPORTANT]
+> **Reproducibility** · [v0.8.1](https://github.com/xybarnett/TransAlpha/releases/tag/v0.8.1) reproduces the [revised 2024 study](docs/results.md#reproduction-scope) on CSI 300 and CSI 500 with 14 models, three ablations and five seeds. Corrections to windowing and evaluation change the results relative to the paper. [Historical replay](legacy/README.md) requires private artifacts.
+>
+> **Return horizon** · The paper describes a 15-minute forward return. The supplied panels record a signal **every 15 minutes**, with [overlapping targets spanning 17–32 trading bars](docs/data.md#return-timing). Portfolio returns use observed execution prices.
 
 [Start](#step-1--quick-start) · [Evaluate](#step-2--evaluate-a-released-checkpoint) · [Train](#step-3--train) · [Forecasts](#step-4--forecast-metrics) · [Ablations](#component-ablations) · [Spreads](#median-spread) · [Similarity](#step-5--prediction-similarity) · [CVXPY](#step-6--cvxpy-portfolios) · [P&L](#step-7--cumulative-pl)
 
@@ -128,32 +133,32 @@ The [heatmaps and dendrograms](docs/results.md#prediction-similarity) compare mo
 
 The [CVXPY objective](docs/guide.md#optimize) penalizes the **distance from actual holdings** at each signal close. We use the same L1 coefficient (κ = 1) for every model, market and seed. Every 15 minutes we target 50% long and 50% short, capped at 1% per stock. Trades at the next open incur **10 bp on exposure closed**.
 
-For TransAlpha, mean turnover per interval fell from **12.49% to 4.93%** on CSI 300 and from **14.12% to 4.05%** on CSI 500. All five seeds ended positive in both markets. The rule emerged from a comparison on these same 2024 observations, so the results are exploratory.
+The **exploratory** portfolio study selected κ on the same 2024 observations used for evaluation. Across five seeds, TransAlpha ranked first by mean net cumulative return on CSI 300 (**17.32%**) and third on CSI 500 (**17.60%**). [How the rule was selected](docs/portfolios.md#selection)
 
-**Positive results only · 12 of 14 models.** The tables and curves show models with positive five-seed means for net cumulative return, annual return and Sharpe in both markets. DeepAR and RLinear missed this screen. Rankings here cover the displayed models. [All 14 models and ablations](docs/portfolios.md) · [All 170 runs](docs/cvxpy-seeds.csv) · [Reproduce](docs/guide.md#checkpoint-replay)
+Both tables rank **all 14 models** within each market, including DeepAR and RLinear, which lost money on average in both markets. [Portfolio ablations](docs/portfolios.md#portfolio-ablations) · [All 170 runs](docs/cvxpy-seeds.csv) · [Reproduce](docs/guide.md#checkpoint-replay)
 
-<a href="docs/figures/csi300-positive.png"><picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/csi300-positive-dark.png">
-  <img src="docs/figures/csi300-positive.png" width="860" alt="CSI 300, 12 qualifying models. TransAlpha had the highest mean net return at 17.32% across five seeds.">
+<a href="docs/figures/csi300-all.png"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/csi300-all-dark.png">
+  <img src="docs/figures/csi300-all.png" width="860" alt="CSI 300, all 14 models. TransAlpha had the highest mean net return at 17.32% across five seeds.">
 </picture></a>
 
-<a href="docs/figures/csi500-positive.png"><picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/csi500-positive-dark.png">
-  <img src="docs/figures/csi500-positive.png" width="860" alt="CSI 500, 12 qualifying models. TimesNet led with 19.66% net. TransAlpha ranked third with 17.60%.">
+<a href="docs/figures/csi500-all.png"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/csi500-all-dark.png">
+  <img src="docs/figures/csi500-all.png" width="860" alt="CSI 500, all 14 models. TimesNet led with 19.66% net. TransAlpha ranked third with 17.60%.">
 </picture></a>
 
 ## <img src="docs/assets/pnl.svg" width="34" height="24" alt="">Step 7 — Cumulative P&L
 
-Each line averages five independently compounded net equity paths for the same 12 models. The curves retain every loss and drawdown along the way. The simulation assumes fractional shares, intraday resale and available shorts. [All paths](docs/portfolios.md#all-models) · [Execution and costs](docs/guide.md#portfolio-metrics)
+Each chart shows all 14 models. Each line averages five independently compounded net equity paths. The simulation assumes fractional shares, intraday resale and available shorts. [All paths](docs/portfolios.md#all-models) · [Execution and costs](docs/guide.md#portfolio-metrics)
 
-<a href="docs/figures/csi300-pnl-positive.png"><picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/csi300-pnl-positive-dark.png">
-  <img src="docs/figures/csi300-pnl-positive.png" width="860" alt="CSI 300 cumulative net returns for the 12 models with positive mean net return, AR and Sharpe in both markets, including all drawdowns.">
+<a href="docs/figures/csi300-pnl-all.png"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/csi300-pnl-all-dark.png">
+  <img src="docs/figures/csi300-pnl-all.png" width="860" alt="CSI 300 cumulative net returns for all 14 models, including DeepAR and RLinear.">
 </picture></a>
 
-<a href="docs/figures/csi500-pnl-positive.png"><picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/csi500-pnl-positive-dark.png">
-  <img src="docs/figures/csi500-pnl-positive.png" width="860" alt="CSI 500 cumulative net returns for the same 12 models, with each curve averaged across five seeds.">
+<a href="docs/figures/csi500-pnl-all.png"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/csi500-pnl-all-dark.png">
+  <img src="docs/figures/csi500-pnl-all.png" width="860" alt="CSI 500 cumulative net returns for all 14 models, with each curve averaged across five seeds.">
 </picture></a>
 
 ## <img src="docs/assets/cite.svg" width="34" height="24" alt="">Citation

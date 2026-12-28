@@ -4,7 +4,7 @@
 
 ## Download and verify
 
-Read the [Data Use Agreement](../DATA_LICENSE.md) before downloading any split or execution file. You may train models, run backtests and publish aggregate results for noncommercial research. Do not redistribute the files, subsets or modified copies. Share the [release link](https://github.com/xybarnett/TransAlpha/releases/tag/v0.8.0) with collaborators so they can obtain their own copies.
+Read the [Data Use Agreement](../DATA_LICENSE.md) before downloading any split or execution file. You may train models, run backtests and publish aggregate results for noncommercial research. Do not redistribute the files, subsets or modified copies. Share the [release link](https://github.com/xybarnett/TransAlpha/releases/tag/v0.8.1) with collaborators so they can obtain their own copies.
 
 Use `--accept-data-license` only if you agree. The current downloader requires this flag for each new or resumed transfer. It stores no acceptance record. Local checks, including `--verify-only`, work without the flag.
 
@@ -21,8 +21,8 @@ Set `TRANSALPHA_DATA` to the parent of `processed/` before running any stage to 
 
 | Task | Minimum input |
 | --- | --- |
-| Read the [tables](../README.md#step-4--forecast-metrics) | No downloads. For offline CSVs use the [v0.8.0 results ZIP](results.md#inspect-an-archive). |
-| [Evaluate a checkpoint](guide.md#evaluate-one-checkpoint) | Test split and a matching v0.8.0 checkpoint |
+| Read the [tables](../README.md#step-4--forecast-metrics) | No downloads. For offline CSVs use the [v0.8.1 results ZIP](results.md#inspect-an-archive). |
+| [Evaluate a checkpoint](guide.md#evaluate-one-checkpoint) | Test split and a matching v0.8.1 checkpoint |
 | [Tune or train](guide.md#tune) | Train and validation splits. Add test to evaluate. |
 | [Backtest](guide.md#portfolio-metrics) | Test split, saved scores and matching `execution.h5`. Optimization produces its own weights. |
 
@@ -34,7 +34,7 @@ transalpha download --market "$market" --split test --accept-data-license
 transalpha download --market "$market" --split test --verify-only
 ```
 
-Without `--split`, `--verify-only` requires all four files. `transalpha check` opens the three splits to validate their structure and chronological order. It does not require execution prices. All inputs are available in [v0.8.0](results.md#files).
+Without `--split`, `--verify-only` requires all four files. `transalpha check` opens the three splits to validate their structure and chronological order. It does not require execution prices. All inputs are available in [v0.8.1](results.md#files).
 
 ```text
 data/processed/
@@ -99,7 +99,7 @@ Each 2024 test panel has 3,872 timestamps over 242 days. The first 15 supply his
 
 ## Return timing
 
-**A new signal arrives every 15 minutes.** The supplied labels span multiple bars. Checking the original provider CSV against all 12,075,717 observations in the six panels reproduced the stored returns. Entry is the next bar’s open. Exit is the closing price of the trading day after the entry day, 17–32 exchange slots after the signal. Some missing prices were carried forward in the labels.
+**Signals arrive every 15 minutes. The supplied labels span 17–32 trading bars.** This differs from the one-bar return described in [Section 3.1 of the paper](https://www.ijcai.org/proceedings/2026/0580.pdf#page=2). Checking the original provider CSV against all 12,075,717 observations in the six panels reproduced the stored returns. Entry is the next bar’s open. Exit is the closing price of the trading day after the entry day, 17–32 exchange slots after the signal. Some missing prices were carried forward in the labels.
 
 For example, the 09:45 signal for 000001.SZ on 2 January 2024 used 12.69 at the next open and 12.4864 at the 3 January close. The label is −1.6044%. A portfolio rebalanced every bar cannot earn this whole return at each update. Forecast metrics use 3,857 signal times in 2024, including 17 with outcomes in early January 2025. The trading account uses prices in 2024 only.
 
@@ -112,7 +112,7 @@ market=csi300  # or csi500
 transalpha download --market "$market" --split execution --accept-data-license
 ```
 
-The [v0.8.0 assets](https://github.com/xybarnett/TransAlpha/releases/tag/v0.8.0) are named `<market>-execution.h5`. The downloader verifies the SHA-256 digest and saves the selected file as `execution.h5` beside the test split. Keys `time` and `ticker` index time-by-stock arrays `open`, `close` and `traded` (positive volume). The loader checks the grid against the test panel.
+The [v0.8.1 assets](https://github.com/xybarnett/TransAlpha/releases/tag/v0.8.1) are named `<market>-execution.h5`. The downloader verifies the SHA-256 digest and saves the selected file as `execution.h5` beside the test split. Keys `time` and `ticker` index time-by-stock arrays `open`, `close` and `traded` (positive volume). The loader checks the grid against the test panel.
 
 The [builder](../srcs/prices.py) streamed the private provider CSV and checked the returns against the split. Public users only need the derived grid. See [portfolio metrics](guide.md#portfolio-metrics) for fills and costs.
 
